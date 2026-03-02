@@ -1,0 +1,81 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # App
+    port: int = Field(default=5000, description="Application port")
+    node_env: str = Field(default="development", alias="NODE_ENV")
+    app_debug: bool = Field(default=False, description="Debug mode (env: APP_DEBUG)")
+
+    # Database
+    database_url: str = Field(
+        default="postgresql+asyncpg://localhost/lomex_ai",
+        description="PostgreSQL connection URL",
+    )
+
+    # Redis
+    redis_host: str = Field(default="localhost", description="Redis host")
+    redis_port: int = Field(default=6379, description="Redis port")
+    redis_db: int = Field(default=0, description="Redis DB number")
+
+    @property
+    def redis_url(self) -> str:
+        return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
+
+    # Auth — JWT & cookies
+    secret_key: str = Field(
+        default="change-me-in-production-min-32-chars",
+        min_length=32,
+        description="Secret key for JWT signing and cookie signing",
+    )
+    jwt_algorithm: str = Field(default="HS256", description="JWT algorithm")
+    jwt_access_expire_minutes: int = Field(default=60, description="Access token TTL")
+    jwt_refresh_expire_days: int = Field(default=7, description="Refresh token TTL in days")
+    jwt_issuer: str = Field(default="lomex-ai", description="JWT issuer claim")
+    jwt_audience: str = Field(default="lomex-ai-app", description="JWT audience")
+
+    # Cookie
+    cookie_name: str = Field(default="lomex_session", description="Session cookie name")
+    cookie_domain: str | None = Field(default=None, description="Cookie domain (e.g. .lomex.ai)")
+    cookie_secure: bool = Field(
+        default=False,
+        description="Only send cookie over HTTPS (True in production)",
+    )
+    cookie_same_site: Literal["lax", "strict", "none"] = Field(
+        default="lax",
+        description="SameSite cookie attribute",
+    )
+    cookie_httponly: bool = Field(default=True, description="HttpOnly cookie")
+    cookie_max_age_seconds: int = Field(
+        default=86400,
+        description="Session cookie max age (default 24h)",
+    )
+
+    # Azure OpenAI
+    azure_openai_endpoint: str = Field(default="", description="Azure OpenAI endpoint")
+    azure_openai_api_key: str = Field(default="", description="Azure OpenAI API key")
+    azure_openai_deployment: str = Field(default="gpt-5-mini", description="Deployment name")
+    azure_openai_api_version: str = Field(
+        default="2024-02-15-preview",
+        description="API version",
+    )
+
+    @property
+    def is_production(self) -> bool:
+        return self.node_env.lower() == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

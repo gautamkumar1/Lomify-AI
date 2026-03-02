@@ -1,0 +1,44 @@
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import hash_password, verify_password
+from app.domain.users.entities import User
+from app.infrastructure.repositories.user_repo import UserRepository
+
+
+class UserService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._repo = UserRepository(session)
+
+    async def get_by_id(self, user_id: UUID, tenant_id: UUID) -> User | None:
+        model = await self._repo.get_by_id(user_id, tenant_id)
+        return User.from_model(model) if model else None
+
+    async def get_by_email(self, email: str, tenant_id: UUID) -> User | None:
+        model = await self._repo.get_by_email(email, tenant_id)
+        return User.from_model(model) if model else None
+
+    async def authenticate(self, email: str, password: str, tenant_id: UUID) -> User | None:
+        model = await self._repo.get_by_email(email, tenant_id)
+        if not model or not model.is_active:
+            return None
+        if not verify_password(password, model.hashed_password):
+            return None
+        return User.from_model(model)
+
+    async def create_user(
+        self,
+        tenant_id: UUID,
+        email: str,
+        password: str,
+        full_name: str | None = None,
+    ) -> User:
+        hashed = hash_password(password)
+        model = await self._repo.create(
+            tenant_id=tenant_id,
+            email=email,
+            hashed_password=hashed,
+            full_name=full_name,
+        )
+        return User.from_model(model)
