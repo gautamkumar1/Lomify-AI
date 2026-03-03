@@ -17,6 +17,7 @@ from app.core.security import (
 )
 from app.domain.tenants.service import TenantService
 from app.domain.users.service import UserService
+from app.infrastructure.database.context import set_request_tenant_id
 from app.shared.exceptions import (
     BadRequestError,
     invalid_credentials,
@@ -84,6 +85,7 @@ async def login(
         raise tenant_not_found()
     if not tenant.is_active:
         raise BadRequestError(detail="Tenant is inactive")
+    await set_request_tenant_id(session, tenant.id)
     user_svc = UserService(session)
     user = await user_svc.authenticate(body.email, body.password, tenant.id)
     if not user:
@@ -150,6 +152,7 @@ async def refresh(
         tenant_id = UUID(tenant_id_raw) if isinstance(tenant_id_raw, str) else tenant_id_raw
     except (ValueError, TypeError):
         raise invalid_credentials()
+    await set_request_tenant_id(session, tenant_id)
     user_svc = UserService(session)
     user = await user_svc.get_by_id(user_id, tenant_id)
     if not user or not user.is_active:
@@ -199,6 +202,7 @@ async def register(
         raise tenant_not_found()
     if not tenant.is_active:
         raise BadRequestError(detail="Tenant is inactive")
+    await set_request_tenant_id(session, tenant.id)
     user_svc = UserService(session)
     existing = await user_svc.get_by_email(body.email, tenant.id)
     if existing:

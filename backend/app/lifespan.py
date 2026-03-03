@@ -1,22 +1,24 @@
 import logging
 from contextlib import asynccontextmanager
 
-from app.infrastructure.database.session import init_db
+from app.infrastructure.cache.redis_client import close_redis, init_redis
+from app.infrastructure.database.session import init_db, verify_connection
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: object):
-    """Startup: ensure DB tables exist. If DB is down, log and continue so /health still works."""
+    """Startup: verify DB (retry then fail fast), init tables, then Redis. Shutdown: close Redis."""
+    await verify_connection()
+    await init_db()
     try:
-        await init_db()
+        await init_redis()
     except Exception as e:
         logger.warning(
-            "Database unavailable at startup: %s. Start Docker (docker compose up -d) and ensure "
-            "DATABASE_URL uses database name 'lomex_ai' (with underscore) and the correct port.",
+            "Redis unavailable at startup: %s. Check REDIS_HOST/REDIS_PORT and docker compose.",
             e,
             exc_info=True,
         )
     yield
-    # Shutdown: close pools etc. if needed
+    await close_redis()

@@ -11,6 +11,7 @@ sys.path.insert(0, _backend_root)
 os.chdir(_backend_root)
 
 from app.core.security import hash_password  # noqa: E402
+from app.infrastructure.database.context import set_request_tenant_id  # noqa: E402
 from app.infrastructure.database.session import async_session_maker, init_db  # noqa: E402
 from app.infrastructure.database.models.tenant_model import TenantModel  # noqa: E402
 from app.infrastructure.database.models.user_model import UserModel  # noqa: E402
@@ -33,6 +34,7 @@ async def main() -> None:
         tenant = TenantModel(name=name, slug=slug)
         session.add(tenant)
         await session.flush()
+        await set_request_tenant_id(session, tenant.id)
         user = UserModel(
             tenant_id=tenant.id,
             email=email,

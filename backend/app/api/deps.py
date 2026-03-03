@@ -11,6 +11,7 @@ from app.domain.tenants.entities import Tenant
 from app.domain.tenants.service import TenantService
 from app.domain.users.entities import User
 from app.domain.users.service import UserService
+from app.infrastructure.database.context import set_request_tenant_id
 from app.shared.exceptions import UnauthorizedError
 
 
@@ -46,6 +47,7 @@ async def get_current_user_required(
         tenant_id = UUID(tenant_id_raw) if isinstance(tenant_id_raw, str) else tenant_id_raw
     except (ValueError, TypeError):
         raise UnauthorizedError(detail="Invalid token payload")
+    await set_request_tenant_id(session, tenant_id)
     user_service = UserService(session)
     user = await user_service.get_by_id(user_id, tenant_id)
     if not user:
@@ -75,6 +77,7 @@ async def get_current_user_optional(
         tenant_id = UUID(tenant_id_raw) if isinstance(tenant_id_raw, str) else tenant_id_raw
     except (ValueError, TypeError):
         return None
+    await set_request_tenant_id(session, tenant_id)
     user_service = UserService(session)
     user = await user_service.get_by_id(user_id, tenant_id)
     if not user or not user.is_active:

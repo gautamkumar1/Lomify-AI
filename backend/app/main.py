@@ -24,5 +24,8 @@ async def root() -> dict:
 
 
 @app.get("/health")
+@app.post("/health")
 async def health() -> dict:
-    return {"status": "ok"}
+    from app.infrastructure.cache.redis_client import redis_health_check
+    redis_ok = await redis_health_check()
+    return {"status": "ok", "redis": "ok" if redis_ok else "unavailable"}
