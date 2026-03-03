@@ -3,7 +3,7 @@ import './globals.css'
 import Providers from '@/components/Providers'
 
 export const metadata = {
-  title: 'Lomex',
+  title: 'LomexAI',
   description: 'Enterprise RAG-powered AI platform',
 }
 

@@ -1,55 +1,80 @@
 'use client'
-// components/layout/TopBar.jsx
-
 import { useI18n } from '@/lib/i18n'
+import { Menu, ChevronRight, ChevronLeft, Globe, ShieldCheck } from 'lucide-react'
 
 export default function TopBar({ sidebarCollapsed, onSidebarToggle, onMobileMenuOpen }) {
   const { t } = useI18n()
+
   return (
-    <div className="flex items-center justify-between px-4 md:px-5 py-3 border-b border-gray-100 bg-white flex-shrink-0">
-      <div className="flex items-center gap-3">
+    <header className="
+      flex items-center justify-between
+      px-4 md:px-5 h-12
+      border-b border-zinc-200/70
+      bg-white/90 backdrop-blur-sm
+      flex-shrink-0 z-10
+    ">
+      <div className="flex items-center gap-2">
         {/* Mobile hamburger */}
         <button
           onClick={onMobileMenuOpen}
-          className="md:hidden text-gray-500 hover:text-gray-800 transition-colors p-1 -ml-1"
           aria-label="Open menu"
+          className="
+            md:hidden flex items-center justify-center
+            w-8 h-8 rounded-lg text-zinc-500
+            hover:text-zinc-900 hover:bg-zinc-100
+            transition-all duration-150
+          "
         >
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-            <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-          </svg>
+          <Menu className="w-4 h-4" strokeWidth={1.8} />
         </button>
 
-        {/* Desktop expand when collapsed */}
-        {sidebarCollapsed && (
+        {/* Desktop: subtle expand button shown only when sidebar is collapsed */}
           <button
             onClick={onSidebarToggle}
-            className="hidden md:flex text-gray-400 hover:text-gray-600 transition-colors"
+            aria-label="Expand sidebar"
+            className="
+              hidden md:flex items-center justify-center
+              w-7 h-7 rounded-lg text-zinc-400
+              hover:text-zinc-700 hover:bg-zinc-100
+              transition-all duration-150
+            "
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+         {sidebarCollapsed ? <ChevronRight className="w-3.5 h-3.5" strokeWidth={2} /> :<ChevronLeft className="w-3.5 h-3.5" strokeWidth={2} /> }   
           </button>
-        )}
       </div>
 
-      <div className="flex items-center gap-3 md:gap-4">
+      {/* Right — status badges */}
+      <div className="flex items-center gap-2 md:gap-3">
         {/* Region */}
-        <div className="hidden sm:flex items-center gap-1.5 text-xs md:text-sm text-gray-500">
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-            <circle cx="6.5" cy="6.5" r="5.5" stroke="#9CA3AF" strokeWidth="1.1"/>
-            <path d="M6.5 1c-1.8 1.8-1.8 7.4 0 11M6.5 1c1.8 1.8 1.8 7.4 0 11M1 6.5h11" stroke="#9CA3AF" strokeWidth="1"/>
-          </svg>
+        <div className="
+          hidden sm:flex items-center gap-1.5
+          px-2.5 py-1 rounded-full
+          bg-zinc-50 border border-zinc-200/80
+          text-[11.5px] text-zinc-500 font-medium
+          select-none
+        ">
+          <Globe className="w-3 h-3 text-zinc-400 flex-shrink-0" strokeWidth={1.8} />
           <span className="hidden lg:inline">Azure Sweden Central</span>
           <span className="lg:hidden">Sweden</span>
         </div>
 
         {/* RAG status */}
-        <div className="flex items-center gap-1.5 text-xs md:text-sm text-green-600 font-medium">
-          <span className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
+        <div className="
+          flex items-center gap-1.5
+          px-2.5 py-1 rounded-full
+          bg-emerald-50 border border-emerald-200/80
+          text-[11.5px] text-emerald-700 font-semibold
+          select-none
+        ">
+          {/* Animated pulse dot */}
+          <span className="relative flex w-2 h-2 flex-shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
+            <span className="relative inline-flex rounded-full w-2 h-2 bg-emerald-500" />
+          </span>
           <span className="hidden sm:inline">{t.secureRAG}</span>
           <span className="sm:hidden">RAG</span>
         </div>
       </div>
-    </div>
+    </header>
   )
 }

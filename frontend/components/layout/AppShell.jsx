@@ -10,20 +10,22 @@ export default function AppShell({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen bg-zinc-50 overflow-hidden">
       <Sidebar
         collapsed={collapsed}
-        onToggle={() => setCollapsed(true)}
+        onToggle={() => setCollapsed(c => !c)}
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
       />
+
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <TopBar
           sidebarCollapsed={collapsed}
-          onSidebarToggle={() => setCollapsed(false)}
+          onSidebarToggle={() => setCollapsed(!collapsed)}
           onMobileMenuOpen={() => setMobileOpen(true)}
         />
-        <main className="flex-1 overflow-auto">
+
+        <main className="flex-1 overflow-auto scroll-smooth">
           {children}
         </main>
       </div>

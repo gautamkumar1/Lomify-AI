@@ -7,6 +7,7 @@ import DocumentTable from '@/components/documents/DocumentTable'
 import DocumentUpload from '@/components/documents/DocumentUpload'
 import { mockDocuments } from '@/lib/mockData'
 import { useI18n } from '@/lib/i18n'
+import { Upload, Search } from 'lucide-react'
 
 export default function DocumentsPage() {
   const { t } = useI18n()
@@ -14,7 +15,9 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('')
   const inputRef = useRef(null)
 
-  const filtered = docs.filter((d) => d.name.toLowerCase().includes(search.toLowerCase()))
+  const filtered = docs.filter((d) =>
+    d.name.toLowerCase().includes(search.toLowerCase())
+  )
 
   const handleDelete = (id) => setDocs((prev) => prev.filter((d) => d.id !== id))
 
@@ -32,46 +35,76 @@ export default function DocumentsPage() {
 
   return (
     <AppShell>
-      <div className="max-w-5xl mx-auto px-4 md:px-8 py-6 md:py-8">
-        <div className="flex items-start justify-between mb-6 gap-3">
+      <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
+
+        {/* ── Header ── */}
+        <div className="flex items-start justify-between mb-7 gap-4">
           <div>
-            <h1 className="text-xl md:text-2xl font-semibold text-gray-900">{t.documentsTitle}</h1>
-            <p className="text-sm text-gray-500 mt-1 hidden sm:block">{t.documentsSubtitle}</p>
+            <h1 className="text-[22px] font-bold text-zinc-900 tracking-tight">
+              {t.documentsTitle}
+            </h1>
+            <p className="text-[13px] text-zinc-400 mt-0.5 hidden sm:block">
+              {t.documentsSubtitle}
+            </p>
           </div>
+
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex items-center gap-2 bg-blue-600 text-white text-sm font-medium px-3 md:px-4 py-2 md:py-2.5 rounded-lg hover:bg-blue-700 transition-colors shadow-sm active:scale-95 flex-shrink-0"
+            className="
+              flex items-center gap-1.5
+              bg-zinc-900 text-white
+              text-[13px] font-medium
+              px-3.5 py-2 rounded-lg
+              hover:bg-zinc-700 active:scale-95
+              transition-all duration-150 shadow-sm flex-shrink-0
+            "
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M7 9V2M4 5l3-3 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              <path d="M2 10v2h10v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg>
+            <Upload className="w-3.5 h-3.5" strokeWidth={2.2} />
             {t.upload}
           </button>
-          <input ref={inputRef} type="file" multiple className="hidden" accept=".pdf,.docx,.md,.txt,.yaml" onChange={(e) => handleUpload(Array.from(e.target.files))} />
+
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            className="hidden"
+            accept=".pdf,.docx,.md,.txt,.yaml"
+            onChange={(e) => handleUpload(Array.from(e.target.files))}
+          />
         </div>
 
-        <div className="mb-5">
+        {/* ── Drop zone ── */}
+        <div className="mb-6">
           <DocumentUpload onUpload={handleUpload} />
         </div>
 
+        {/* ── Search ── */}
         <div className="relative mb-4">
-          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
-            <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.3"/>
-            <path d="M9.5 9.5l3 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-          </svg>
+          <Search
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 pointer-events-none"
+            strokeWidth={2}
+          />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.searchDocuments}
-            className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 transition-all"
+            className="
+              w-full pl-10 pr-4 py-2.5
+              border border-zinc-200 rounded-xl
+              text-[13px] text-zinc-800 bg-white
+              placeholder-zinc-400
+              focus:outline-none focus:ring-2 focus:ring-zinc-200 focus:border-zinc-400
+              transition-all duration-150
+            "
           />
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-xl p-4 md:p-5">
+        {/* ── Table ── */}
+        <div className="bg-white border border-zinc-200 rounded-xl p-4 md:p-5">
           <DocumentTable documents={filtered} onDelete={handleDelete} />
         </div>
+
       </div>
     </AppShell>
   )

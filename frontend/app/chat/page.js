@@ -11,10 +11,23 @@ import { useI18n } from '@/lib/i18n'
 function NewChatWelcome({ onSuggestion, suggestions, title, subtitle }) {
   return (
     <div className="flex flex-col items-center justify-center h-full px-4 md:px-8 pb-16 pt-8">
-      <div className="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center mb-5 shadow-lg shadow-blue-200">
-        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-          <path d="M11 3L11 19M3 11H19" stroke="white" strokeWidth="2" strokeLinecap="round"/>
-        </svg>
+      <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-5 shadow-lg shadow-blue-200">
+                <svg
+            xmlns="http://www.w3.org/2000/svg"
+            // width="24" height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            className="flex-shrink-0 w-12 h-12 rounded-2xl"
+          >
+            <rect width="24" height="24" rx="5" fill="#09090B" />
+            <path
+              d="M6 7V17H15"
+              stroke="white"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
       </div>
       <h1 className="text-xl font-semibold text-gray-900 mb-1 text-center">{title}</h1>
       <p className="text-sm text-gray-500 mb-8 text-center max-w-sm">{subtitle}</p>
