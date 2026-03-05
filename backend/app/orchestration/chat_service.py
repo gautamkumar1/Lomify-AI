@@ -3,30 +3,39 @@
 Responsibilities:
 - Accept user_id, tenant_id, optional conversation_id, and a user message
 - Create conversation when needed
-- Load existing messages ordered by created_at
+- Load existing messages ordered by created_at or from Redis short-term memory
+- Optionally augment with retrieved context chunks (RAG)
 - Format into Azure OpenAI ChatMessage list
-- Call AzureOpenAIService (no streaming, no embeddings)
+- Call AzureOpenAIService (streaming or non-streaming)
 - Persist user + assistant messages with usage and latency
-- Return conversation_id and assistant message text
+- Maintain a Redis short-term memory window per conversation
 
 This module does not:
-- Use Redis
-- Perform RAG or memory window trimming
+- Implement long-term memory beyond short Redis window
+- Implement embeddings itself (uses AzureOpenAIService)
 - Expose controllers (should be used by higher orchestration/router layers)
 """
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import List
+import logging
+import time
 from uuid import UUID
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.infrastructure.cache.memory_service import MemoryService, MemoryConfig
 from app.infrastructure.database.models.conversation_model import ConversationModel
 from app.infrastructure.database.models.message_model import MessageModel
-from app.llm.azure_openai_service import AzureOpenAIService
-from app.llm.schemas import ChatMessage
+from app.llm.azure_openai_service import AzureOpenAIService, StreamChunk
+from app.llm.schemas import ChatMessage, TokenUsage
+from app.orchestration.retrieval_service import RetrievalService
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -45,6 +54,17 @@ class ChatService:
     ) -> None:
         self._session = session
         self._llm = llm_service or AzureOpenAIService()
+        # Redis-backed short-term memory; if Redis is not available/initialized,
+        # construction of MemoryService will raise and should be handled at app level.
+        self._memory = MemoryService(config=MemoryConfig())
+        # Maximum approximate context tokens for LLM input. This is an approximate
+        # budgeting mechanism, not an exact tokenizer.
+        self._max_context_tokens: int = 8000
+        # RAG configuration: optional retrieval of document chunks.
+        self._rag_enabled: bool = True
+        self._rag_top_k: int = 5
+        # Separate budget for injected RAG context (approximate tokens).
+        self._rag_max_tokens: int = 1024
 
     async def send_message(
         self,
@@ -64,15 +84,21 @@ class ChatService:
         if not message:
             raise ValueError("message must not be empty")
 
-        # Use the request session as-is; get_db sets app.tenant_id and will commit at end.
-        # Do not start a nested transaction (session.begin()) so RLS context is preserved.
         conversation = await self._get_or_create_conversation(
             tenant_id=tenant_id,
             user_id=user_id,
             conversation_id=conversation_id,
         )
 
-        history_messages = await self._load_history(conversation.id, tenant_id)
+        # Build history from Redis short-term memory, falling back to DB if empty.
+        history_messages = await self._load_history_for_llm(conversation.id, tenant_id)
+
+        # Optional RAG: retrieve relevant chunks for the current user message.
+        rag_messages: list[ChatMessage] = []
+        if self._rag_enabled:
+            rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
+
+        combined_history: list[ChatMessage] = [*rag_messages, *history_messages]
 
         # Append the new user message to the history and persist it
         user_msg_row = MessageModel(
@@ -83,10 +109,8 @@ class ChatService:
         )
         self._session.add(user_msg_row)
 
-        llm_messages: List[ChatMessage] = [
-            ChatMessage(role=m.role, content=m.content) for m in history_messages
-        ]
-        llm_messages.append(ChatMessage(role="user", content=message))
+        new_user_msg = ChatMessage(role="user", content=message)
+        llm_messages = self._apply_token_budget(combined_history, new_user_msg)
 
         # Call Azure OpenAI (no streaming), with its own timeout + retry handling
         result = await self._llm.generate_chat_completion(llm_messages)
@@ -105,9 +129,122 @@ class ChatService:
         )
         self._session.add(assist_msg_row)
 
+        # Update Redis short-term memory window with the latest user + assistant messages.
+        await self._memory.append_window(
+            tenant_id=str(tenant_id),
+            conversation_id=str(conversation.id),
+            messages=[
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": result.completion_text},
+            ],
+        )
+
         return ChatServiceResult(
             conversation_id=conversation.id,
             assistant_message=result.completion_text,
+        )
+
+    async def stream_message(
+        self,
+        *,
+        user_id: UUID,
+        tenant_id: UUID,
+        message: str,
+        conversation_id: UUID | None = None,
+    ) -> AsyncIterator[str]:
+        """Stream an assistant reply token-by-token while ensuring DB persistence on success.
+
+        Flow:
+        - Validate input.
+        - Get/create conversation and load history.
+        - Persist the user message.
+        - Stream assistant tokens from Azure OpenAI and yield to caller.
+        - On successful completion, persist the full assistant message with usage + latency.
+
+        Transaction handling:
+        - Uses the injected session as-is; RLS context must already be set.
+        - Does not commit; outer layers own commit/rollback.
+        - If an exception (including client disconnect propagated as CancelledError)
+          escapes the generator, outer layers should roll back the transaction.
+        """
+        if not message:
+            raise ValueError("message must not be empty")
+
+        conversation = await self._get_or_create_conversation(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            conversation_id=conversation_id,
+        )
+
+        # Build history from Redis short-term memory, falling back to DB if empty.
+        history_messages = await self._load_history_for_llm(conversation.id, tenant_id)
+
+        # Optional RAG: retrieve relevant chunks for the current user message.
+        rag_messages: list[ChatMessage] = []
+        if self._rag_enabled:
+            rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
+
+        combined_history: list[ChatMessage] = [*rag_messages, *history_messages]
+
+        # Persist the new user message
+        user_msg_row = MessageModel(
+            conversation_id=conversation.id,
+            tenant_id=tenant_id,
+            role="user",
+            content=message,
+        )
+        self._session.add(user_msg_row)
+
+        new_user_msg = ChatMessage(role="user", content=message)
+        llm_messages = self._apply_token_budget(combined_history, new_user_msg)
+
+        start = time.perf_counter()
+        full_text_parts: list[str] = []
+        final_usage: TokenUsage | None = None
+        final_model: str | None = None
+
+        async for chunk in self._llm.stream_chat_completion(llm_messages):
+            if not isinstance(chunk, StreamChunk):
+                continue
+
+            if chunk.delta:
+                full_text_parts.append(chunk.delta)
+                # Yield raw token text; API layer will wrap as SSE.
+                yield chunk.delta
+
+            if chunk.usage is not None:
+                final_usage = chunk.usage
+            if chunk.model is not None:
+                final_model = chunk.model
+
+        latency_ms = int((time.perf_counter() - start) * 1000)
+
+        assistant_text = "".join(full_text_parts)
+        # If usage was not provided in the stream, fall back to zeros.
+        if final_usage is None:
+            final_usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+
+        assist_msg_row = MessageModel(
+            conversation_id=conversation.id,
+            tenant_id=tenant_id,
+            role="assistant",
+            content=assistant_text,
+            prompt_tokens=final_usage.prompt_tokens,
+            completion_tokens=final_usage.completion_tokens,
+            total_tokens=final_usage.total_tokens,
+            model_used=final_model or "",
+            latency_ms=latency_ms,
+        )
+        self._session.add(assist_msg_row)
+
+        # Update Redis short-term memory window with the latest user + assistant messages.
+        await self._memory.append_window(
+            tenant_id=str(tenant_id),
+            conversation_id=str(conversation.id),
+            messages=[
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": assistant_text},
+            ],
         )
 
     async def _get_or_create_conversation(
@@ -153,4 +290,193 @@ class ChatService:
         )
         result = await self._session.execute(stmt)
         return list(result.scalars().all())
+
+    async def _load_history_for_llm(
+        self,
+        conversation_id: UUID,
+        tenant_id: UUID,
+    ) -> list[ChatMessage]:
+        """Load history formatted for LLM, preferring Redis window over DB.
+
+        - First tries Redis short-term memory window.
+        - If empty, falls back to DB-backed history.
+        """
+        # Try Redis-backed short-term memory first.
+        window = await self._memory.get_window(
+            tenant_id=str(tenant_id),
+            conversation_id=str(conversation_id),
+        )
+        if window:
+            return [ChatMessage(role=item["role"], content=item["content"]) for item in window]
+
+        # Fallback: load full history from DB and map to ChatMessage.
+        db_messages = await self._load_history(conversation_id, tenant_id)
+        return [ChatMessage(role=m.role, content=m.content) for m in db_messages]
+
+    async def _build_rag_messages(
+        self,
+        *,
+        tenant_id: UUID,
+        query: str,
+    ) -> list[ChatMessage]:
+        """Retrieve relevant chunks and construct a system prompt with injected context.
+
+        - Uses RetrievalService to fetch top K chunks for the query.
+        - Applies a separate approximate token budget for injected context.
+        - Returns zero or one system messages containing concatenated chunks.
+        - Logs when RAG is used (or when no chunks are found).
+        """
+        if not query or not query.strip():
+            return []
+
+        service = RetrievalService(self._session, llm_service=self._llm)
+        try:
+            chunks = await service.retrieve_relevant_chunks(
+                query=query,
+                tenant_id=tenant_id,
+                top_k=self._rag_top_k,
+            )
+        except Exception as exc:
+            logger.warning("RAG retrieval failed; proceeding without context: %s", exc)
+            return []
+
+        if not chunks:
+            logger.info(
+                "RAG lookup returned no chunks",
+                extra={"tenant_id": str(tenant_id)},
+            )
+            return []
+
+        # Apply a simple approximate token budget over chunk contents.
+        used_chunks: list[str] = []
+        used_tokens = 0
+        for ch in chunks:
+            text = ch.content or ""
+            # Reuse token estimator on a temporary ChatMessage.
+            tokens = self._estimate_tokens_for_message(ChatMessage(role="system", content=text))
+            if used_tokens + tokens > self._rag_max_tokens and used_chunks:
+                break
+            used_chunks.append(text)
+            used_tokens += tokens
+
+        if not used_chunks:
+            # If even the first chunk exceeds rag_max_tokens, just skip RAG.
+            logger.info(
+                "RAG context skipped; first chunk exceeds rag_max_tokens",
+                extra={"tenant_id": str(tenant_id), "rag_max_tokens": self._rag_max_tokens},
+            )
+            return []
+
+        context_lines: list[str] = []
+        for idx, text in enumerate(used_chunks, start=1):
+            context_lines.append(f"[Chunk {idx}]\n{text.strip()}\n")
+
+        system_content = (
+            "Use the following context to answer the user's question. "
+            "If the context is insufficient or not directly relevant, say so and answer based on your general knowledge.\n\n"
+            + "\n".join(context_lines)
+        )
+
+        logger.info(
+            "RAG context applied",
+            extra={
+                "tenant_id": str(tenant_id),
+                "rag_chunks_used": len(used_chunks),
+                "rag_tokens_approx": used_tokens,
+                "rag_top_k": self._rag_top_k,
+            },
+        )
+
+        return [ChatMessage(role="system", content=system_content)]
+
+    def _estimate_tokens_for_message(self, message: ChatMessage) -> int:
+        """Very rough token estimate based on content length.
+
+        We assume ~4 characters per token and add a small constant per message.
+        This is intentionally approximate and fast.
+        """
+        content = message.content or ""
+        approx = max(1, len(content) // 4)
+        # Add a small overhead for role and formatting.
+        return approx + 4
+
+    def _apply_token_budget(
+        self,
+        history: list[ChatMessage],
+        new_user_message: ChatMessage,
+    ) -> list[ChatMessage]:
+        """Apply approximate token budget to history + latest user message.
+
+        - Max context tokens is configurable via self._max_context_tokens.
+        - Always keeps:
+          - all system messages
+          - the latest user message (new_user_message)
+        - If over budget, drops oldest non-system, non-latest-user messages first.
+        - Logs when trimming happens.
+        """
+        # If budget is disabled or non-positive, return as-is.
+        if self._max_context_tokens <= 0:
+            return [*history, new_user_message]
+
+        messages: list[ChatMessage] = [*history, new_user_message]
+        # Indices of messages that must always be kept.
+        required_indices: set[int] = {
+            idx for idx, m in enumerate(messages) if m.role == "system"
+        }
+        latest_user_index = max(
+            (idx for idx, m in enumerate(messages) if m.role == "user"),
+            default=len(messages) - 1,
+        )
+        required_indices.add(latest_user_index)
+
+        token_estimates = [self._estimate_tokens_for_message(m) for m in messages]
+        total_tokens = sum(token_estimates)
+
+        if total_tokens <= self._max_context_tokens:
+            return messages
+
+        before_tokens = total_tokens
+
+        # Candidates for removal: all indices except required ones, in chronological order.
+        candidate_indices = [i for i in range(len(messages)) if i not in required_indices]
+
+        # Drop oldest candidates first until within budget or no candidates remain.
+        while total_tokens > self._max_context_tokens and candidate_indices:
+            idx = candidate_indices.pop(0)
+            removed_tokens = token_estimates[idx]
+            total_tokens -= removed_tokens
+
+            # Remove the message and its token estimate.
+            messages.pop(idx)
+            token_estimates.pop(idx)
+
+            # Adjust indices after removal.
+            required_indices = {
+                (i - 1 if i > idx else i) for i in required_indices
+            }
+            candidate_indices = [
+                (i - 1 if i > idx else i) for i in candidate_indices
+            ]
+
+        if total_tokens > self._max_context_tokens:
+            # We are still over budget but can no longer remove any messages without
+            # violating the "always keep" rules. Log and proceed with the minimal set.
+            logger.info(
+                "ChatService token trimming reached minimum set but still over budget "
+                "(approx %s tokens, budget %s)",
+                total_tokens,
+                self._max_context_tokens,
+            )
+            return messages
+
+        # Log successful trimming.
+        logger.info(
+            "ChatService trimmed context from approx %s tokens to %s tokens "
+            "using max budget %s",
+            before_tokens,
+            total_tokens,
+            self._max_context_tokens,
+        )
+        return messages
+
 

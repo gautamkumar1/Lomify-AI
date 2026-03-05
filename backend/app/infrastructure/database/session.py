@@ -9,6 +9,8 @@ from app.core.config import get_settings
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.models import (  # noqa: F401 — register with Base.metadata
     ConversationModel,
+    DocumentChunkModel,
+    DocumentModel,
     MessageModel,
     TenantModel,
     UserModel,

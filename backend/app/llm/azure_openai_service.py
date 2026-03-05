@@ -2,6 +2,10 @@
 Do not call from controllers; use via orchestration/domain layer. No streaming, no embeddings."""
 import asyncio
 import time
+from collections.abc import AsyncIterator, Awaitable
+from dataclasses import dataclass
+from typing import Callable
+
 from openai import AsyncAzureOpenAI
 from openai import APIError, APIConnectionError, APITimeoutError, RateLimitError, AuthenticationError
 
@@ -41,6 +45,16 @@ def _map_error(err: Exception) -> AzureOpenAIError:
     return AzureOpenAIServiceError(str(err), code="unknown")
 
 
+@dataclass
+class StreamChunk:
+    """Single streamed chunk from Azure OpenAI."""
+
+    delta: str
+    usage: TokenUsage | None = None
+    model: str | None = None
+    is_final: bool = False
+
+
 class AzureOpenAIService:
     """Dedicated Azure OpenAI chat completion service. Read config from env; no streaming, no embeddings."""
 
@@ -57,6 +71,8 @@ class AzureOpenAIService:
         self._endpoint = (endpoint or settings.azure_openai_endpoint).rstrip("/")
         self._api_key = api_key or settings.azure_openai_api_key
         self._deployment = deployment or settings.azure_openai_deployment
+        # Separate deployment for embeddings; falls back to chat deployment if not set.
+        self._embedding_deployment = settings.azure_openai_embedding_deployment or self._deployment
         self._api_version = api_version or settings.azure_openai_api_version
         self._timeout = timeout_seconds
         self._client: AsyncAzureOpenAI | None = None
@@ -118,6 +134,263 @@ class AzureOpenAIService:
                 last_err = _map_error(e)
                 raise last_err
             except Exception as e:
+                last_err = _map_error(e)
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+        raise last_err or AzureOpenAIServiceError("Unknown error", code="unknown")
+
+    async def stream_chat_completion(
+        self, messages: list[ChatMessage]
+    ) -> AsyncIterator[StreamChunk]:
+        """Stream chat completion tokens as they arrive.
+
+        This does not implement retries; callers should handle any errors by
+        surfacing them to clients and allowing the request/transaction to fail.
+        """
+        if not messages:
+            raise AzureOpenAIServiceError("messages cannot be empty", code="invalid_input")
+
+        body = _map_request_messages(messages)
+
+        try:
+            stream = await self._get_client().chat.completions.create(
+                model=self._deployment,
+                messages=body,
+                stream=True,
+            )
+        except Exception as e:  # pragma: no cover - network/config errors
+            raise _map_error(e)
+
+        async for event in stream:
+            try:
+                choice = event.choices[0] if getattr(event, "choices", None) else None
+                delta_text = ""
+                if choice is not None and getattr(choice, "delta", None) is not None:
+                    # New SDK exposes content on choice.delta.content
+                    delta_text = choice.delta.content or ""
+
+                raw_usage = getattr(event, "usage", None)
+                usage: TokenUsage | None = None
+                is_final = False
+                if raw_usage is not None:
+                    usage = TokenUsage(
+                        prompt_tokens=getattr(raw_usage, "prompt_tokens", 0) or 0,
+                        completion_tokens=getattr(raw_usage, "completion_tokens", 0) or 0,
+                        total_tokens=getattr(raw_usage, "total_tokens", 0) or 0,
+                    )
+                    is_final = True
+
+                model = getattr(event, "model", None) or self._deployment
+
+                # Yield even if delta_text is empty so that callers can observe final usage.
+                yield StreamChunk(
+                    delta=delta_text,
+                    usage=usage,
+                    model=model,
+                    is_final=is_final,
+                )
+            except Exception as e:  # pragma: no cover - defensive, mapped to service error
+                raise _map_error(e)
+
+    async def stream_chat_completion_with_callback(
+        self,
+        messages: list[ChatMessage],
+        on_token_callback: Callable[[str], Awaitable[None]] | Callable[[str], None],
+    ) -> ChatResult:
+        """Stream chat completion using Azure streaming mode and emit tokens via callback.
+
+        - Uses streaming mode.
+        - Invokes on_token_callback for each non-empty token delta.
+        - Captures full response text, token usage, model, and latency.
+        - Applies timeout and retry *only before* the stream starts.
+        - Uses structured error mapping.
+        """
+        if not messages:
+            raise AzureOpenAIServiceError("messages cannot be empty", code="invalid_input")
+
+        body = _map_request_messages(messages)
+        last_err: Exception | None = None
+
+        # Retry only when establishing the stream, not after tokens start flowing.
+        for attempt in range(_MAX_RETRIES + 1):
+            start = time.perf_counter()
+            try:
+                stream = await asyncio.wait_for(
+                    self._get_client().chat.completions.create(
+                        model=self._deployment,
+                        messages=body,
+                        stream=True,
+                    ),
+                    timeout=float(self._timeout),
+                )
+                # Successfully acquired stream; break out of retry loop.
+                break
+            except asyncio.TimeoutError:
+                last_err = AzureOpenAITimeoutError("Request timed out before stream started")
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+            except (RateLimitError, APIConnectionError, APITimeoutError) as e:
+                last_err = _map_error(e)
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+            except (AuthenticationError, APIError) as e:
+                last_err = _map_error(e)
+                raise last_err
+            except Exception as e:  # pragma: no cover
+                last_err = _map_error(e)
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+        else:
+            # Should not reach here, but keep for completeness.
+            raise last_err or AzureOpenAIServiceError("Unknown error", code="unknown")
+
+        full_text_parts: list[str] = []
+        final_usage: TokenUsage | None = None
+        final_model: str | None = None
+
+        async for event in stream:
+            try:
+                choice = event.choices[0] if getattr(event, "choices", None) else None
+                delta_text = ""
+                if choice is not None and getattr(choice, "delta", None) is not None:
+                    delta_text = choice.delta.content or ""
+
+                if delta_text:
+                    # Call the callback with the new token.
+                    result = on_token_callback(delta_text)
+                    if asyncio.iscoroutine(result):
+                        await result  # type: ignore[func-returns-value]
+                    full_text_parts.append(delta_text)
+
+                raw_usage = getattr(event, "usage", None)
+                if raw_usage is not None:
+                    final_usage = TokenUsage(
+                        prompt_tokens=getattr(raw_usage, "prompt_tokens", 0) or 0,
+                        completion_tokens=getattr(raw_usage, "completion_tokens", 0) or 0,
+                        total_tokens=getattr(raw_usage, "total_tokens", 0) or 0,
+                    )
+
+                if getattr(event, "model", None) is not None:
+                    final_model = event.model
+            except Exception as e:  # pragma: no cover
+                raise _map_error(e)
+
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        completion_text = "".join(full_text_parts)
+
+        if final_usage is None:
+            final_usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+
+        return ChatResult(
+            completion_text=completion_text,
+            usage=final_usage,
+            model=final_model or self._deployment,
+            latency_ms=latency_ms,
+        )
+
+    async def generate_embedding(self, text: str) -> list[float]:
+        """Generate an embedding vector for the given text.
+
+        - Uses Azure embeddings deployment from env.
+        - Captures latency.
+        - Applies timeout and retry (same pattern as chat completion).
+        - Returns numeric vector (list[float]).
+        """
+        if not text:
+            raise AzureOpenAIServiceError("text cannot be empty", code="invalid_input")
+
+        body = text
+        last_err: Exception | None = None
+        for attempt in range(_MAX_RETRIES + 1):
+            start = time.perf_counter()
+            try:
+                response = await asyncio.wait_for(
+                    self._get_client().embeddings.create(
+                        model=self._embedding_deployment,
+                        input=body,
+                    ),
+                    timeout=float(self._timeout),
+                )
+                _latency_ms = int((time.perf_counter() - start) * 1000)
+                if not response.data or not response.data[0].embedding:
+                    raise AzureOpenAIServiceError("Empty embedding response", code="empty_response")
+                # Return numeric vector array
+                return list(response.data[0].embedding)
+            except asyncio.TimeoutError:
+                last_err = AzureOpenAITimeoutError("Embedding request timed out")
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+            except (RateLimitError, APIConnectionError, APITimeoutError) as e:
+                last_err = _map_error(e)
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+            except (AuthenticationError, APIError) as e:
+                last_err = _map_error(e)
+                raise last_err
+            except Exception as e:  # pragma: no cover
+                last_err = _map_error(e)
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+        raise last_err or AzureOpenAIServiceError("Unknown error", code="unknown")
+
+    async def generate_embeddings_batch(self, texts: list[str]) -> list[list[float]]:
+        """Generate embedding vectors for multiple texts in one API call (batch).
+
+        - Same timeout/retry/error mapping as generate_embedding.
+        - Returns list of vectors in same order as input. Fails entirely on API error.
+        """
+        if not texts:
+            return []
+        if any(not t for t in texts):
+            raise AzureOpenAIServiceError("batch texts cannot contain empty strings", code="invalid_input")
+
+        last_err: Exception | None = None
+        for attempt in range(_MAX_RETRIES + 1):
+            start = time.perf_counter()
+            try:
+                response = await asyncio.wait_for(
+                    self._get_client().embeddings.create(
+                        model=self._embedding_deployment,
+                        input=texts,
+                    ),
+                    timeout=float(self._timeout),
+                )
+                if not response.data or len(response.data) != len(texts):
+                    raise AzureOpenAIServiceError(
+                        "Embedding batch response length mismatch",
+                        code="empty_response",
+                    )
+                return [list(item.embedding) for item in response.data]
+            except asyncio.TimeoutError:
+                last_err = AzureOpenAITimeoutError("Embedding batch request timed out")
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+            except (RateLimitError, APIConnectionError, APITimeoutError) as e:
+                last_err = _map_error(e)
+                if attempt < _MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (attempt + 1))
+                    continue
+                raise last_err
+            except (AuthenticationError, APIError) as e:
+                last_err = _map_error(e)
+                raise last_err
+            except Exception as e:  # pragma: no cover
                 last_err = _map_error(e)
                 if attempt < _MAX_RETRIES:
                     await asyncio.sleep(1.0 * (attempt + 1))

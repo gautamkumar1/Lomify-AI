@@ -1,1 +1,1 @@
-# Cache: Redis client and RedisService abstraction
+# Cache: Redis client, RedisService abstraction, and chat memory layer

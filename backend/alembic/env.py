@@ -8,7 +8,14 @@ from app.core.config import get_settings
 from app.infrastructure.database.base import Base
 
 # Import all models so Base.metadata is populated
-from app.infrastructure.database.models import TenantModel, UserModel  # noqa: F401
+from app.infrastructure.database.models import (  # noqa: F401
+    ConversationModel,
+    DocumentChunkModel,
+    DocumentModel,
+    MessageModel,
+    TenantModel,
+    UserModel,
+)
 
 config = context.config
 if config.config_file_name is not None:

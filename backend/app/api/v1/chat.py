@@ -1,8 +1,11 @@
 from uuid import UUID
 from datetime import datetime
 from typing import Literal
+import asyncio
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,6 +71,51 @@ async def post_chat(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "internal_error", "message": "Unexpected error while processing chat"},
         ) from e
+
+
+@router.post(
+    "/stream",
+    response_class=StreamingResponse,
+    responses={
+        400: {"model": ErrorResponse},
+        502: {"model": ErrorResponse},
+    },
+)
+async def post_chat_stream(
+    body: ChatRequest,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """Streaming chat endpoint using Server-Sent Events (SSE)."""
+    service = ChatService(session=session)
+
+    async def event_generator():
+        try:
+            async for token in service.stream_message(
+                user_id=current_user.id,
+                tenant_id=current_user.tenant_id,
+                message=body.message,
+                conversation_id=body.conversation_id,
+            ):
+                # Standard SSE data event; client receives raw token text.
+                yield f"data: {token}\n\n"
+        except ValueError as e:
+            payload = {"code": "validation_error", "message": str(e)}
+            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            raise
+        except AzureOpenAIError as e:
+            payload = {"code": e.code, "message": e.message}
+            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            raise
+        except asyncio.CancelledError:
+            # Client disconnected; propagate so outer layers can roll back.
+            raise
+        except Exception:
+            payload = {"code": "internal_error", "message": "Unexpected error while processing chat"}
+            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            raise
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 class MessageItem(BaseModel):

@@ -65,7 +65,11 @@ class Settings(BaseSettings):
     # Azure OpenAI
     azure_openai_endpoint: str = Field(default="", description="Azure OpenAI endpoint")
     azure_openai_api_key: str = Field(default="", description="Azure OpenAI API key")
-    azure_openai_deployment: str = Field(default="gpt-5-mini", description="Deployment name")
+    azure_openai_deployment: str = Field(default="gpt-5-mini", description="Chat/completions deployment name")
+    azure_openai_embedding_deployment: str = Field(
+        default="text-embedding-3-large",
+        description="Embeddings deployment name",
+    )
     azure_openai_api_version: str = Field(
         default="2024-02-15-preview",
         description="API version",

@@ -1,0 +1,213 @@
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from pydantic import BaseModel, Field, conint
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import CurrentUser
+from app.core.dependencies import get_db
+from app.infrastructure.database.context import set_request_tenant_id
+from app.infrastructure.database.models.document_chunk_model import DocumentChunkModel
+from app.infrastructure.database.models.document_model import DocumentModel
+from app.llm.errors import AzureOpenAIError
+from app.orchestration.document_service import DocumentIngestionError, DocumentService
+from app.orchestration.retrieval_service import RetrievalService
+import logging
+
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+logger = logging.getLogger(__name__)
+
+
+class DocumentUploadResponse(BaseModel):
+    document_id: UUID
+    chunks: int
+
+
+class DocumentItem(BaseModel):
+    id: UUID
+    filename: str
+    content_type: str
+    created_at: str
+    chunk_count: int
+
+
+class DocumentsListResponse(BaseModel):
+    documents: list[DocumentItem]
+
+
+class DocumentSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, description="Search query text")
+    top_k: conint(ge=1, le=50) | None = Field(
+        default=None,
+        description="Number of chunks to return (default 5, max 50)",
+    )
+
+
+class DocumentSearchResultItem(BaseModel):
+    document_id: UUID
+    chunk_id: UUID
+    chunk_index: int
+    content: str
+    score: float
+
+
+class DocumentSearchResponse(BaseModel):
+    results: list[DocumentSearchResultItem]
+
+
+@router.post(
+    "/upload",
+    response_model=DocumentUploadResponse,
+)
+async def upload_document(
+    file: Annotated[UploadFile, File(..., description="Document file to ingest")],
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> DocumentUploadResponse:
+    """Upload a document, ingest it (extract, chunk, embed), and return its id + chunk count."""
+    try:
+        content = await file.read()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "file_read_error", "message": "Failed to read uploaded file"},
+        )
+
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "empty_file", "message": "Uploaded file is empty"},
+        )
+
+    service = DocumentService(session=session)
+    try:
+        document_id, chunk_count = await service.ingest_document(
+            file_content=content,
+            filename=file.filename or "upload",
+            content_type=file.content_type or "application/octet-stream",
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
+        )
+    except DocumentIngestionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": e.code, "message": str(e)},
+        )
+    except AzureOpenAIError as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": e.code, "message": e.message},
+        )
+    except Exception as e:  # pragma: no cover
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "internal_error", "message": "Unexpected error during document ingestion"},
+        ) from e
+
+    return DocumentUploadResponse(document_id=document_id, chunks=chunk_count)
+
+
+@router.get(
+    "",
+    response_model=DocumentsListResponse,
+)
+async def list_documents(
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> DocumentsListResponse:
+    """Return all documents for the current tenant with chunk counts."""
+    # Ensure RLS context is set for this session as well.
+    await set_request_tenant_id(session, current_user.tenant_id)
+
+    stmt = (
+        select(
+            DocumentModel.id,
+            DocumentModel.filename,
+            DocumentModel.content_type,
+            DocumentModel.created_at,
+            func.count(DocumentChunkModel.id).label("chunk_count"),
+        )
+        .join(
+            DocumentChunkModel,
+            DocumentChunkModel.document_id == DocumentModel.id,
+            isouter=True,
+        )
+        .where(DocumentModel.tenant_id == current_user.tenant_id)
+        .group_by(
+            DocumentModel.id,
+            DocumentModel.filename,
+            DocumentModel.content_type,
+            DocumentModel.created_at,
+        )
+        .order_by(DocumentModel.created_at.desc())
+    )
+    result = await session.execute(stmt)
+    rows = result.all()
+
+    documents = [
+        DocumentItem(
+            id=row.id,
+            filename=row.filename,
+            content_type=row.content_type,
+            created_at=row.created_at.isoformat(),
+            chunk_count=row.chunk_count or 0,
+        )
+        for row in rows
+    ]
+    return DocumentsListResponse(documents=documents)
+
+
+@router.post(
+    "/search",
+    response_model=DocumentSearchResponse,
+)
+async def search_documents(
+    body: DocumentSearchRequest,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> DocumentSearchResponse:
+    """Search document chunks by semantic similarity using pgvector retrieval."""
+    if not body.query or not body.query.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "validation_error", "message": "query must not be empty"},
+        )
+
+    top_k = body.top_k or 5
+
+    service = RetrievalService(session=session)
+    try:
+        chunks = await service.retrieve_relevant_chunks(
+            query=body.query,
+            tenant_id=current_user.tenant_id,
+            top_k=top_k,
+        )
+    except AzureOpenAIError as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": e.code, "message": e.message},
+        )
+    except Exception as e:  # pragma: no cover
+        logger.exception("Document search failed")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "internal_error", "message": "Unexpected error during document search"},
+        ) from e
+
+    results = [
+        DocumentSearchResultItem(
+            document_id=chunk.document_id,
+            chunk_id=chunk.id,
+            chunk_index=chunk.chunk_index,
+            content=chunk.content,
+            score=chunk.similarity_score,
+        )
+        for chunk in chunks
+    ]
+    return DocumentSearchResponse(results=results)
+
