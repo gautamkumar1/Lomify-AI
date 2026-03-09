@@ -75,6 +75,13 @@ class Settings(BaseSettings):
         description="API version",
     )
 
+    # Token budget: per-tenant monthly limit (prompt + completion)
+    token_budget_monthly_limit: int = Field(
+        default=500_000,
+        ge=0,
+        description="Monthly token budget per tenant (prompt + completion); 0 = no limit",
+    )
+
     @property
     def is_production(self) -> bool:
         return self.node_env.lower() == "production"

@@ -5,11 +5,12 @@ import logging
 import time
 from uuid import UUID
 
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_chunk_model import DocumentChunkModel
-from app.infrastructure.database.models.document_model import DocumentModel
+from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.infrastructure.document_extraction import (
     UnsupportedContentTypeError,
     extract_text_from_bytes,
@@ -48,6 +49,23 @@ class DocumentService:
         self._embedding_batch_size = max(1, embedding_batch_size)
         self._llm = llm_service or AzureOpenAIService()
 
+    async def update_document_status(
+        self,
+        document_id: UUID,
+        tenant_id: UUID,
+        status: DocumentStatus,
+    ) -> None:
+        """Update document status (e.g. PROCESSING, READY, FAILED). Caller must commit."""
+        await set_request_tenant_id(self._session, tenant_id)
+        await self._session.execute(
+            update(DocumentModel)
+            .where(
+                DocumentModel.id == document_id,
+                DocumentModel.tenant_id == tenant_id,
+            )
+            .values(status=status.value)
+        )
+
     async def ingest_document(
         self,
         *,
@@ -56,11 +74,13 @@ class DocumentService:
         content_type: str,
         tenant_id: UUID,
         user_id: UUID,
-    ) -> UUID:
+        document_id: UUID | None = None,
+    ) -> tuple[UUID, int]:
         """
-        Ingest a document: extract text, create document record, chunk, embed, store chunks.
+        Ingest a document: extract text, create or use existing document record, chunk, embed, store chunks.
+        When document_id is provided, the document row must already exist (e.g. created by API for async ingestion).
         Uses the injected session; caller must commit. RLS context (app.tenant_id) is set here.
-        Returns document id and chunk count. Logs ingestion time. Does not implement retrieval.
+        Returns (document id, chunk count). Logs ingestion time. Does not implement retrieval.
         """
         start = time.perf_counter()
         await set_request_tenant_id(self._session, tenant_id)
@@ -83,14 +103,29 @@ class DocumentService:
         if not text or not text.strip():
             raise DocumentIngestionError("No text extracted from document", code="empty_content")
 
-        doc = DocumentModel(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            filename=filename,
-            content_type=content_type,
-        )
-        self._session.add(doc)
-        await self._session.flush()
+        if document_id is not None:
+            result = await self._session.execute(
+                select(DocumentModel).where(
+                    DocumentModel.id == document_id,
+                    DocumentModel.tenant_id == tenant_id,
+                )
+            )
+            doc = result.scalars().first()
+            if doc is None:
+                raise DocumentIngestionError(
+                    "Document not found or tenant mismatch",
+                    code="document_not_found",
+                )
+        else:
+            doc = DocumentModel(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                filename=filename,
+                content_type=content_type,
+                status=DocumentStatus.PENDING.value,
+            )
+            self._session.add(doc)
+            await self._session.flush()
 
         chunks_text = [c for c in self._chunking.chunk_text(text) if c and c.strip()]
         if not chunks_text:

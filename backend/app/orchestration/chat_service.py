@@ -17,7 +17,7 @@ This module does not:
 """
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
 from typing import List
 import logging
@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 class ChatServiceResult:
     conversation_id: UUID
     assistant_message: str
+    usage: TokenUsage
 
 
 class ChatService:
@@ -142,6 +143,7 @@ class ChatService:
         return ChatServiceResult(
             conversation_id=conversation.id,
             assistant_message=result.completion_text,
+            usage=result.usage,
         )
 
     async def stream_message(
@@ -151,6 +153,7 @@ class ChatService:
         tenant_id: UUID,
         message: str,
         conversation_id: UUID | None = None,
+        on_complete: Callable[[TokenUsage], Coroutine[None, None, None]] | None = None,
     ) -> AsyncIterator[str]:
         """Stream an assistant reply token-by-token while ensuring DB persistence on success.
 
@@ -246,6 +249,42 @@ class ChatService:
                 {"role": "assistant", "content": assistant_text},
             ],
         )
+
+        if on_complete is not None:
+            await on_complete(final_usage)
+
+    async def delete_conversation(
+        self,
+        *,
+        user_id: UUID,
+        tenant_id: UUID,
+        conversation_id: UUID,
+    ) -> None:
+        """Delete a conversation and its messages, and clear Redis short-term memory."""
+        stmt: Select[tuple[ConversationModel]] = select(ConversationModel).where(
+            ConversationModel.id == conversation_id,
+            ConversationModel.tenant_id == tenant_id,
+            ConversationModel.user_id == user_id,
+        )
+        result = await self._session.execute(stmt)
+        conversation = result.scalars().one_or_none()
+        if conversation is None:
+            raise ValueError("Conversation not found or does not belong to this tenant/user")
+
+        await self._session.delete(conversation)
+
+        # Best-effort Redis cleanup of short-term memory window.
+        try:
+            await self._memory.delete_window(
+                tenant_id=str(tenant_id),
+                conversation_id=str(conversation_id),
+            )
+        except Exception as exc:
+            logger.warning(
+                "Failed to delete Redis memory window for conversation",
+                extra={"tenant_id": str(tenant_id), "conversation_id": str(conversation_id)},
+                exc_info=exc,
+            )
 
     async def _get_or_create_conversation(
         self,

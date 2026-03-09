@@ -94,3 +94,12 @@ class MemoryService:
         # Values come back as newest-first; reverse for chronological.
         return [json.loads(v) for v in reversed(values)]
 
+    async def delete_window(
+        self,
+        *,
+        tenant_id: str,
+        conversation_id: str,
+    ) -> int:
+        """Delete the window key for a conversation. Returns number of keys deleted."""
+        key = self._key(tenant_id, conversation_id)
+        return await self._client.delete(key)

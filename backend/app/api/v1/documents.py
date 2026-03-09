@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -12,11 +14,11 @@ from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_chunk_model import DocumentChunkModel
-from app.infrastructure.database.models.document_model import DocumentModel
+from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.llm.errors import AzureOpenAIError
 from app.orchestration.document_service import DocumentIngestionError, DocumentService
 from app.orchestration.retrieval_service import RetrievalService
-import logging
+from workers.tasks.document_pipeline_task import run_document_ingestion_task
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -25,13 +27,14 @@ logger = logging.getLogger(__name__)
 
 class DocumentUploadResponse(BaseModel):
     document_id: UUID
-    chunks: int
+    status: str = DocumentStatus.PENDING.value
 
 
 class DocumentItem(BaseModel):
     id: UUID
     filename: str
     content_type: str
+    status: str
     created_at: str
     chunk_count: int
 
@@ -69,7 +72,7 @@ async def upload_document(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
-    """Upload a document, ingest it (extract, chunk, embed), and return its id + chunk count."""
+    """Upload a document, enqueue background ingestion (extract, chunk, embed), and return document id. Chunks are 0 until the worker completes."""
     try:
         content = await file.read()
     except Exception:
@@ -84,32 +87,32 @@ async def upload_document(
             detail={"code": "empty_file", "message": "Uploaded file is empty"},
         )
 
-    service = DocumentService(session=session)
-    try:
-        document_id, chunk_count = await service.ingest_document(
-            file_content=content,
-            filename=file.filename or "upload",
-            content_type=file.content_type or "application/octet-stream",
-            tenant_id=current_user.tenant_id,
-            user_id=current_user.id,
-        )
-    except DocumentIngestionError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": e.code, "message": str(e)},
-        )
-    except AzureOpenAIError as e:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail={"code": e.code, "message": e.message},
-        )
-    except Exception as e:  # pragma: no cover
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"code": "internal_error", "message": "Unexpected error during document ingestion"},
-        ) from e
+    await set_request_tenant_id(session, current_user.tenant_id)
+    doc = DocumentModel(
+        tenant_id=current_user.tenant_id,
+        user_id=current_user.id,
+        filename=file.filename or "upload",
+        content_type=file.content_type or "application/octet-stream",
+        status=DocumentStatus.PENDING.value,
+    )
+    session.add(doc)
+    await session.flush()
 
-    return DocumentUploadResponse(document_id=document_id, chunks=chunk_count)
+    file_content_base64 = base64.b64encode(content).decode("ascii")
+    run_document_ingestion_task.delay(
+        document_id=str(doc.id),
+        file_content_base64=file_content_base64,
+        filename=file.filename or "upload",
+        content_type=file.content_type or "application/octet-stream",
+        tenant_id=str(current_user.tenant_id),
+        user_id=str(current_user.id),
+    )
+
+    logger.info(
+        "Document upload enqueued",
+        extra={"document_id": str(doc.id), "tenant_id": str(current_user.tenant_id)},
+    )
+    return DocumentUploadResponse(document_id=doc.id, status=DocumentStatus.PENDING.value)
 
 
 @router.get(
@@ -129,6 +132,7 @@ async def list_documents(
             DocumentModel.id,
             DocumentModel.filename,
             DocumentModel.content_type,
+            DocumentModel.status,
             DocumentModel.created_at,
             func.count(DocumentChunkModel.id).label("chunk_count"),
         )
@@ -142,6 +146,7 @@ async def list_documents(
             DocumentModel.id,
             DocumentModel.filename,
             DocumentModel.content_type,
+            DocumentModel.status,
             DocumentModel.created_at,
         )
         .order_by(DocumentModel.created_at.desc())
@@ -154,6 +159,7 @@ async def list_documents(
             id=row.id,
             filename=row.filename,
             content_type=row.content_type,
+            status=row.status,
             created_at=row.created_at.isoformat(),
             chunk_count=row.chunk_count or 0,
         )

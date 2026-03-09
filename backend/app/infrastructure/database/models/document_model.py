@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import Enum
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, String, func
@@ -8,8 +9,17 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.infrastructure.database.base import Base
 
 
+class DocumentStatus(str, Enum):
+    """Document processing state for async pipeline."""
+
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    READY = "READY"
+    FAILED = "FAILED"
+
+
 class DocumentModel(Base):
-    """Stored document metadata; tenant- and user-scoped. No updated_at per schema."""
+    """Stored document metadata; tenant- and user-scoped. status tracks async ingestion."""
 
     __tablename__ = "documents"
 
@@ -32,6 +42,12 @@ class DocumentModel(Base):
     )
     filename: Mapped[str] = mapped_column(String(512), nullable=False)
     content_type: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=DocumentStatus.PENDING.value,
+        server_default=DocumentStatus.PENDING.value,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

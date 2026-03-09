@@ -4,14 +4,23 @@ from typing import Literal
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from redis.asyncio import Redis
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser
-from app.core.dependencies import get_db
+from app.core.config import get_settings
+from app.core.dependencies import get_db, get_redis_client
+from app.core.token_budget import (
+    TokenBudgetExceeded,
+    check_budget,
+    get_remaining,
+    record_usage,
+)
+from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.conversation_model import ConversationModel
 from app.infrastructure.database.models.message_model import MessageModel
 from app.llm.errors import AzureOpenAIError
@@ -37,13 +46,37 @@ class ErrorResponse(BaseModel):
     error: dict
 
 
-@router.post("/", response_model=ChatResponse, responses={400: {"model": ErrorResponse}, 502: {"model": ErrorResponse}})
+@router.post(
+    "/",
+    response_model=ChatResponse,
+    responses={
+        400: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+        502: {"model": ErrorResponse},
+    },
+)
 async def post_chat(
     body: ChatRequest,
     current_user: CurrentUser,
+    response: Response,
     session: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis_client),
 ) -> ChatResponse:
-    """Chat endpoint: takes message (and optional conversation_id), returns assistant reply."""
+    """Chat endpoint: takes message (and optional conversation_id), returns assistant reply. Enforces token budget."""
+    settings = get_settings()
+    limit = settings.token_budget_monthly_limit
+    if limit > 0:
+        try:
+            await check_budget(redis, str(current_user.tenant_id), limit)
+        except TokenBudgetExceeded as e:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": "token_budget_exceeded",
+                    "message": f"Monthly token budget exceeded (used={e.used}, limit={e.limit})",
+                },
+            ) from e
+
     service = ChatService(session=session)
     try:
         result: ChatServiceResult = await service.send_message(
@@ -52,25 +85,33 @@ async def post_chat(
             message=body.message,
             conversation_id=body.conversation_id,
         )
-        return ChatResponse(conversation_id=result.conversation_id, message=result.assistant_message)
     except ValueError as e:
-        # Validation / domain error
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "validation_error", "message": str(e)},
         )
     except AzureOpenAIError as e:
-        # Upstream LLM failure
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={"code": e.code, "message": e.message},
         )
     except Exception as e:  # pragma: no cover
-        # Generic fallback; avoid leaking internals
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "internal_error", "message": "Unexpected error while processing chat"},
         ) from e
+
+    if limit > 0:
+        await record_usage(
+            redis,
+            str(current_user.tenant_id),
+            result.usage.prompt_tokens,
+            result.usage.completion_tokens,
+        )
+        remaining = await get_remaining(redis, str(current_user.tenant_id), limit)
+        response.headers["X-Token-Budget-Remaining"] = str(remaining)
+
+    return ChatResponse(conversation_id=result.conversation_id, message=result.assistant_message)
 
 
 @router.post(
@@ -78,6 +119,7 @@ async def post_chat(
     response_class=StreamingResponse,
     responses={
         400: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
         502: {"model": ErrorResponse},
     },
 )
@@ -85,9 +127,29 @@ async def post_chat_stream(
     body: ChatRequest,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis_client),
 ) -> StreamingResponse:
-    """Streaming chat endpoint using Server-Sent Events (SSE)."""
+    """Streaming chat endpoint using Server-Sent Events (SSE). Enforces token budget."""
+    settings = get_settings()
+    limit = settings.token_budget_monthly_limit
+    if limit > 0:
+        try:
+            await check_budget(redis, str(current_user.tenant_id), limit)
+        except TokenBudgetExceeded as e:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": "token_budget_exceeded",
+                    "message": f"Monthly token budget exceeded (used={e.used}, limit={e.limit})",
+                },
+            ) from e
+
     service = ChatService(session=session)
+    tenant_str = str(current_user.tenant_id)
+
+    async def on_complete(usage):
+        if limit > 0:
+            await record_usage(redis, tenant_str, usage.prompt_tokens, usage.completion_tokens)
 
     async def event_generator():
         try:
@@ -96,8 +158,8 @@ async def post_chat_stream(
                 tenant_id=current_user.tenant_id,
                 message=body.message,
                 conversation_id=body.conversation_id,
+                on_complete=on_complete,
             ):
-                # Standard SSE data event; client receives raw token text.
                 yield f"data: {token}\n\n"
         except ValueError as e:
             payload = {"code": "validation_error", "message": str(e)}
@@ -108,14 +170,22 @@ async def post_chat_stream(
             yield f"event: error\ndata: {json.dumps(payload)}\n\n"
             raise
         except asyncio.CancelledError:
-            # Client disconnected; propagate so outer layers can roll back.
             raise
         except Exception:
             payload = {"code": "internal_error", "message": "Unexpected error while processing chat"}
             yield f"event: error\ndata: {json.dumps(payload)}\n\n"
             raise
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    headers = {}
+    if limit > 0:
+        remaining = await get_remaining(redis, tenant_str, limit)
+        headers["X-Token-Budget-Remaining"] = str(remaining)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers=headers,
+    )
 
 
 class MessageItem(BaseModel):
@@ -134,6 +204,128 @@ class ConversationMessagesResponse(BaseModel):
     conversation_id: UUID
     messages: list[MessageItem]
 
+class ConversationListItem(BaseModel):
+    conversation_id: UUID
+    title: str | None = None
+    created_at: str
+    updated_at: str
+    last_message_at: str | None = None
+    last_message_preview: str | None = None
+    message_count: int
+
+class ConversationListResponse(BaseModel):
+    conversations: list[ConversationListItem]
+
+@router.get(
+    "/history",
+    response_model=ConversationListResponse,
+)
+
+async def list_chat_history(
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> ConversationListResponse:
+    """Return all conversations for the current user (for chat history/sidebar)."""
+    await set_request_tenant_id(session, current_user.tenant_id)
+
+    counts_subq = (
+        select(
+            MessageModel.conversation_id.label("conversation_id"),
+            func.count(MessageModel.id).label("message_count"),
+            func.max(MessageModel.created_at).label("last_message_at"),
+        )
+        .where(MessageModel.tenant_id == current_user.tenant_id)
+        .group_by(MessageModel.conversation_id)
+        .subquery()
+    )
+
+    last_msg_subq = (
+        select(
+            MessageModel.conversation_id.label("conversation_id"),
+            MessageModel.content.label("content"),
+            func.row_number()
+            .over(
+                partition_by=MessageModel.conversation_id,
+                order_by=MessageModel.created_at.desc(),
+            )
+            .label("rn"),
+        )
+        .where(MessageModel.tenant_id == current_user.tenant_id)
+        .subquery()
+    )
+
+    title_subq = (
+        select(
+            MessageModel.conversation_id.label("conversation_id"),
+            MessageModel.content.label("content"),
+            func.row_number()
+            .over(
+                partition_by=MessageModel.conversation_id,
+                order_by=MessageModel.created_at.asc(),
+            )
+            .label("rn"),
+        )
+        .where(
+            MessageModel.tenant_id == current_user.tenant_id,
+            MessageModel.role == "user",
+        )
+        .subquery()
+    )
+
+    stmt = (
+        select(
+            ConversationModel.id,
+            ConversationModel.created_at,
+            ConversationModel.updated_at,
+            counts_subq.c.message_count,
+            counts_subq.c.last_message_at,
+            last_msg_subq.c.content.label("last_message_preview"),
+            title_subq.c.content.label("title"),
+        )
+        .join(
+            counts_subq,
+            counts_subq.c.conversation_id == ConversationModel.id,
+            isouter=True,
+        )
+        .join(
+            last_msg_subq,
+            (last_msg_subq.c.conversation_id == ConversationModel.id)
+            & (last_msg_subq.c.rn == 1),
+            isouter=True,
+        )
+        .join(
+            title_subq,
+            (title_subq.c.conversation_id == ConversationModel.id)
+            & (title_subq.c.rn == 1),
+            isouter=True,
+        )
+        .where(
+            ConversationModel.tenant_id == current_user.tenant_id,
+            ConversationModel.user_id == current_user.id,
+        )
+        .order_by(
+            counts_subq.c.last_message_at.desc().nulls_last(),
+            ConversationModel.created_at.desc(),
+        )
+    )
+
+    result = await session.execute(stmt)
+    rows = result.all()
+
+    conversations = [
+        ConversationListItem(
+            conversation_id=row.id,
+            title=row.title,
+            created_at=row.created_at.isoformat(),
+            updated_at=row.updated_at.isoformat(),
+            last_message_at=row.last_message_at.isoformat() if row.last_message_at else None,
+            last_message_preview=row.last_message_preview,
+            message_count=row.message_count or 0,
+        )
+        for row in rows
+    ]
+
+    return ConversationListResponse(conversations=conversations)
 
 @router.get(
     "/{conversation_id}",
@@ -187,3 +379,28 @@ async def get_conversation_messages(
 
     return ConversationMessagesResponse(conversation_id=conversation.id, messages=messages)
 
+@router.delete(
+    "/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"model": ErrorResponse}}
+)
+async def delete_conversation(
+    conversation_id: UUID,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    """Delete a conversation and its messages; tenant- and user-safe."""
+    service = ChatService(session=session)
+    try:
+        await service.delete_conversation(
+            user_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+            conversation_id=conversation_id,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": str(e)},
+        )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
