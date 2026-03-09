@@ -2,22 +2,11 @@
 // components/chat/ChatMessage.jsx
 
 import { useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { useTranslation } from 'react-i18next'
 import { Brain, CopyCheck, Files, Undo2, Loader2 } from 'lucide-react'
 import { useChat } from '@/lib/ChatContext'
-
-function renderContent(text) {
-  return text.split('\n\n').map((block, i) => {
-    const html = block.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    return (
-      <p
-        key={i}
-        className="mb-2.5 last:mb-0 leading-relaxed"
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
-    )
-  })
-}
 
 export default function ChatMessage({ message, isStreaming, isAwaitingFirstToken }) {
   const { t } = useTranslation()
@@ -65,7 +54,37 @@ export default function ChatMessage({ message, isStreaming, isAwaitingFirstToken
 
         {/* Content */}
         <div className="text-sm text-gray-800 dark:text-zinc-100">
-          {renderContent(message.content)}
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              p: ({ children }) => <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>,
+              ul: ({ children }) => <ul className="list-disc pl-5 mb-2.5 last:mb-0 space-y-1">{children}</ul>,
+              ol: ({ children }) => <ol className="list-decimal pl-5 mb-2.5 last:mb-0 space-y-1">{children}</ol>,
+              li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+              code: ({ children }) => (
+                <code className="px-1 py-0.5 rounded bg-gray-100 dark:bg-zinc-700 text-[0.85em]">
+                  {children}
+                </code>
+              ),
+              pre: ({ children }) => (
+                <pre className="my-2 overflow-x-auto rounded bg-gray-100 dark:bg-zinc-900 p-3 text-[0.85em]">
+                  {children}
+                </pre>
+              ),
+              a: ({ children, href }) => (
+                <a
+                  href={href}
+                  className="text-blue-600 dark:text-blue-400 underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {children}
+                </a>
+              ),
+            }}
+          >
+            {message.content || ''}
+          </ReactMarkdown>
           {/* Blinking cursor while streaming */}
           {isStreaming && (
             <span className="inline-block w-0.5 h-4 bg-gray-500 dark:bg-zinc-400 ml-0.5 align-middle animate-pulse" />

@@ -41,21 +41,80 @@ function getAuthHeaders() {
 // ─── SSE stream parser ────────────────────────────────────────────────────────
 
 async function* readSSEStream(response) {
+  if (!response.body) return
   const reader  = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let eventName = 'message'
+  let dataLines = []
+
+  const flushEvent = () => {
+    if (dataLines.length === 0 && eventName === 'message') return null
+    const evt = { event: eventName, data: dataLines.join('\n') }
+    eventName = 'message'
+    dataLines = []
+    return evt
+  }
+
+  const processLine = (rawLine) => {
+    const events = []
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (line === '') {
+      const evt = flushEvent()
+      if (evt) events.push(evt)
+      return events
+    }
+    if (line.startsWith(':')) return events
+    const idx = line.indexOf(':')
+    const field = idx === -1 ? line : line.slice(0, idx)
+    let value = idx === -1 ? '' : line.slice(idx + 1)
+    if (value.startsWith(' ')) value = value.slice(1)
+    if (field === 'event') eventName = value || 'message'
+    if (field === 'data') dataLines.push(value)
+    return events
+  }
+
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
-    buffer = lines.pop()
+    buffer = lines.pop() || ''
     for (const line of lines) {
-      const t = line.trim()
-      if (t.startsWith('data:')) yield t.slice('data:'.length)
+      for (const evt of processLine(line)) {
+        if (evt) yield evt
+      }
     }
   }
-  if (buffer.trim().startsWith('data:')) yield buffer.trim().slice('data:'.length)
+
+  buffer += decoder.decode()
+  const tailLines = buffer.split('\n')
+  for (const line of tailLines) {
+    for (const evt of processLine(line)) {
+      if (evt) yield evt
+    }
+  }
+  const evt = flushEvent()
+  if (evt) yield evt
+}
+
+function parseStreamDelta(data) {
+  if (!data) return ''
+  try {
+    const parsed = JSON.parse(data)
+    if (parsed && typeof parsed.delta === 'string') return parsed.delta
+    if (typeof parsed === 'string') return parsed
+  } catch {}
+  return data
+}
+
+function parseStreamError(data) {
+  if (!data) return 'Stream failed.'
+  try {
+    const parsed = JSON.parse(data)
+    if (parsed && typeof parsed.message === 'string') return parsed.message
+  } catch {}
+  return data
 }
 
 // ─── Session factory ──────────────────────────────────────────────────────────
@@ -272,8 +331,11 @@ export function ChatProvider({ children }) {
       })
       if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
-      for await (const chunk of readSSEStream(res)) {
-        appendToLastAssistantMessage(conversationId, chunk)
+      for await (const evt of readSSEStream(res)) {
+        if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
+        if (evt.event && evt.event !== 'message') continue
+        const delta = parseStreamDelta(evt.data)
+        if (delta !== '') appendToLastAssistantMessage(conversationId, delta)
       }
 
       patchSession(conversationId, { isStreaming: false })
@@ -332,12 +394,16 @@ export function ChatProvider({ children }) {
     })
     if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
-    for await (const chunk of readSSEStream(res)) {
+    for await (const evt of readSSEStream(res)) {
+      if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
+      if (evt.event && evt.event !== 'message') continue
+      const delta = parseStreamDelta(evt.data)
+      if (delta === '') continue
       setSessions((prev) => {
         if (!prev[conversationId]) return prev
         const msgs = [...prev[conversationId].messages]
         if (!msgs[assistantIdx]) return prev
-        msgs[assistantIdx] = { ...msgs[assistantIdx], content: msgs[assistantIdx].content + chunk }
+        msgs[assistantIdx] = { ...msgs[assistantIdx], content: msgs[assistantIdx].content + delta }
         return { ...prev, [conversationId]: { ...prev[conversationId], messages: msgs } }
       })
     }

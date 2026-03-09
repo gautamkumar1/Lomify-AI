@@ -147,6 +147,12 @@ async def post_chat_stream(
     service = ChatService(session=session)
     tenant_str = str(current_user.tenant_id)
 
+    def _sse_event(data: dict | str, event: str | None = None) -> str:
+        payload = data if isinstance(data, str) else json.dumps(data)
+        if event:
+            return f"event: {event}\ndata: {payload}\n\n"
+        return f"data: {payload}\n\n"
+
     async def on_complete(usage):
         if limit > 0:
             await record_usage(redis, tenant_str, usage.prompt_tokens, usage.completion_tokens)
@@ -160,23 +166,27 @@ async def post_chat_stream(
                 conversation_id=body.conversation_id,
                 on_complete=on_complete,
             ):
-                yield f"data: {token}\n\n"
+                yield _sse_event({"delta": token})
         except ValueError as e:
             payload = {"code": "validation_error", "message": str(e)}
-            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            yield _sse_event(payload, event="error")
             raise
         except AzureOpenAIError as e:
             payload = {"code": e.code, "message": e.message}
-            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            yield _sse_event(payload, event="error")
             raise
         except asyncio.CancelledError:
             raise
         except Exception:
             payload = {"code": "internal_error", "message": "Unexpected error while processing chat"}
-            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            yield _sse_event(payload, event="error")
             raise
 
-    headers = {}
+    headers = {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
     if limit > 0:
         remaining = await get_remaining(redis, tenant_str, limit)
         headers["X-Token-Budget-Remaining"] = str(remaining)
