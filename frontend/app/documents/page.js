@@ -1,111 +1,180 @@
 'use client'
-// app/documents/page.js
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
 import DocumentUpload from '@/components/documents/DocumentUpload'
-import { mockDocuments } from '@/lib/mockData'
-import { useI18n } from '@/lib/i18n'
-import { Upload, Search } from 'lucide-react'
+import { useUploadDocumentMutation, useGetDocumentsQuery } from '@/lib/ApiSlice'
+import { Upload, Search, Loader2 } from 'lucide-react'
+import ProtectedRoute from '@/components/auth/ProtectedRoute'
+function normalizeDoc(doc) {
+  return {
+    id:       doc.id,
+    name:     doc.filename,
+    status:   doc.status,         
+    chunks:   doc.chunk_count,
+    size:     doc.content_type, 
+    uploaded: doc.created_at.slice(0, 10),
+  }
+}
 
 export default function DocumentsPage() {
-  const { t } = useI18n()
-  const [docs, setDocs] = useState(mockDocuments)
-  const [search, setSearch] = useState('')
+  const { t } = useTranslation()
   const inputRef = useRef(null)
+  const [search,    setSearch]    = useState('')
+  const [localDocs, setLocalDocs] = useState([]) 
 
-  const filtered = docs.filter((d) =>
+  const [uploadDocument]              = useUploadDocumentMutation()
+  const { data, isLoading, isError, refetch } = useGetDocumentsQuery()
+
+  const serverDocs = useMemo(() => {
+    return (data?.documents ?? []).map(normalizeDoc)
+  }, [data])
+
+  // Keep optimistic rows that haven't been confirmed by server yet
+  const serverIds = new Set(serverDocs.map((d) => d.id))
+  const allDocs   = [
+    ...localDocs.filter((d) => !serverIds.has(d.id)),
+    ...serverDocs,
+  ]
+
+  const filtered = allDocs.filter((d) =>
     d.name.toLowerCase().includes(search.toLowerCase())
   )
 
-  const handleDelete = (id) => setDocs((prev) => prev.filter((d) => d.id !== id))
+  // ── Upload ────────────────────────────────────────────────────────────────
 
-  const handleUpload = (files) => {
-    const newDocs = files.map((f, i) => ({
-      id: `new-${Date.now()}-${i}`,
-      name: f.name,
-      status: 'processing',
-      chunks: null,
-      size: `${(f.size / 1024 / 1024).toFixed(1)} MB`,
-      uploaded: new Date().toISOString().slice(0, 10),
+  const handleUpload = async (files) => {
+    const fileArr = Array.from(files)
+    if (!fileArr.length) return
+
+    const optimistic = fileArr.map((f, i) => ({
+      id:        `optimistic-${Date.now()}-${i}`,
+      name:      f.name,
+      status:    'PENDING',
+      chunks:    null,
+      size:      f.type,
+      uploaded:  new Date().toISOString().slice(0, 10),
+      _uploading: true,
     }))
-    setDocs((prev) => [...newDocs, ...prev])
+    setLocalDocs((prev) => [...optimistic, ...prev])
+
+    await Promise.all(fileArr.map(async (file, idx) => {
+      const tempId = optimistic[idx].id
+      try {
+        const formData = new FormData()
+        formData.append('file', file)
+
+        const result = await uploadDocument(formData)
+        if (result.error) throw new Error(result.error.data?.detail || 'Upload failed')
+
+        setLocalDocs((prev) => prev.filter((d) => d.id !== tempId))
+        refetch()
+      } catch (err) {
+        setLocalDocs((prev) =>
+          prev.map((d) => d.id === tempId
+            ? { ...d, status: 'FAILED', _uploading: false, _error: err.message }
+            : d
+          )
+        )
+      }
+    }))
+  }
+
+  const handleDelete = (id) => {
+    setLocalDocs((prev) => prev.filter((d) => d.id !== id))
   }
 
   return (
-    <AppShell>
-      <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
+    <ProtectedRoute>
+      <AppShell>
+        <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
 
-        {/* ── Header ── */}
-        <div className="flex items-start justify-between mb-7 gap-4">
-          <div>
-            <h1 className="text-[22px] font-bold text-zinc-900 tracking-tight">
-              {t.documentsTitle}
-            </h1>
-            <p className="text-[13px] text-zinc-400 mt-0.5 hidden sm:block">
-              {t.documentsSubtitle}
-            </p>
+          {/* ── Header ── */}
+          <div className="flex items-start justify-between mb-7 gap-4">
+            <div>
+              <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
+                {t('documentsTitle')}
+              </h1>
+              <p className="text-[13px] text-zinc-400 dark:text-zinc-500 mt-0.5 hidden sm:block">
+                {t('documentsSubtitle')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="
+                flex items-center gap-1.5 bg-zinc-900 dark:bg-zinc-700 text-white
+                text-[13px] font-medium px-3.5 py-2 rounded-lg
+                hover:bg-zinc-700 dark:hover:bg-zinc-600 active:scale-95
+                transition-all duration-150 shadow-sm shrink-0
+              "
+            >
+              <Upload className="w-3.5 h-3.5" strokeWidth={2.2} />
+              {t('upload')}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              className="hidden"
+              accept=".pdf,.docx,.md,.txt,.yaml,.png,.jpg,.jpeg,.jfif"
+              onChange={(e) => { handleUpload(e.target.files); e.target.value = '' }}
+            />
           </div>
 
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="
-              flex items-center gap-1.5
-              bg-zinc-900 text-white
-              text-[13px] font-medium
-              px-3.5 py-2 rounded-lg
-              hover:bg-zinc-700 active:scale-95
-              transition-all duration-150 shadow-sm flex-shrink-0
-            "
-          >
-            <Upload className="w-3.5 h-3.5" strokeWidth={2.2} />
-            {t.upload}
-          </button>
+          {/* ── Drop zone ── */}
+          <div className="mb-6">
+            <DocumentUpload onUpload={handleUpload} />
+          </div>
 
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            className="hidden"
-            accept=".pdf,.docx,.md,.txt,.yaml"
-            onChange={(e) => handleUpload(Array.from(e.target.files))}
-          />
+          {/* ── Search ── */}
+          <div className="relative mb-4">
+            <Search
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 pointer-events-none"
+              strokeWidth={2}
+            />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('searchDocuments')}
+              className="
+                w-full pl-10 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl
+                text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-800 placeholder-zinc-400 dark:placeholder-zinc-500
+                focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:focus:ring-zinc-700 focus:border-zinc-400 dark:focus:border-zinc-600
+                transition-all duration-150
+              "
+            />
+          </div>
+
+          {/* ── Loading ── */}
+          {isLoading && localDocs.length === 0 && (
+            <div className="flex items-center justify-center py-16 gap-2 text-zinc-400 dark:text-zinc-500">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span className="text-[13px]">Loading documents…</span>
+            </div>
+          )}
+
+          {/* ── Error ── */}
+          {isError && !isLoading && (
+            <div className="text-center py-10">
+              <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">Failed to load documents</p>
+              <button type="button" onClick={refetch} className="text-[12px] text-zinc-400 dark:text-zinc-500 underline hover:text-zinc-600 dark:hover:text-zinc-300">
+                Try again
+              </button>
+            </div>
+          )}
+
+          {/* ── Table ── */}
+          {(!isLoading || localDocs.length > 0) && !isError && (
+            <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
+              <DocumentTable documents={filtered} onDelete={handleDelete} />
+            </div>
+          )}
+
         </div>
-
-        {/* ── Drop zone ── */}
-        <div className="mb-6">
-          <DocumentUpload onUpload={handleUpload} />
-        </div>
-
-        {/* ── Search ── */}
-        <div className="relative mb-4">
-          <Search
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 pointer-events-none"
-            strokeWidth={2}
-          />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t.searchDocuments}
-            className="
-              w-full pl-10 pr-4 py-2.5
-              border border-zinc-200 rounded-xl
-              text-[13px] text-zinc-800 bg-white
-              placeholder-zinc-400
-              focus:outline-none focus:ring-2 focus:ring-zinc-200 focus:border-zinc-400
-              transition-all duration-150
-            "
-          />
-        </div>
-
-        {/* ── Table ── */}
-        <div className="bg-white border border-zinc-200 rounded-xl p-4 md:p-5">
-          <DocumentTable documents={filtered} onDelete={handleDelete} />
-        </div>
-
-      </div>
-    </AppShell>
+      </AppShell>
+    </ProtectedRoute>
   )
 }

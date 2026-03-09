@@ -1,48 +1,113 @@
 'use client';
-
-import Image from "next/image";
 import { useState } from "react";
+import { useLoginUserMutation } from "@/lib/ApiSlice";
+import { useTranslation } from "react-i18next";
+import Cookies from "js-cookie";
+import { HidePassword, LomexLogo, ShowPassword } from "@/Icons/Icons";
+import GuestRoute from "@/components/auth/GuestRoute";
 
 export default function LomexAILogin() {
+  const { t } = useTranslation();
+  const [loginUser, { isLoading, isError, error }] = useLoginUserMutation();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [tenant, setTenant] = useState("default");
+  const [formError, setFormError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFormError("");
+    if (!email.trim()) {
+      setFormError(t('email_required') || "Email is required");
+      return;
+    }
+
+    if (!password.trim()) {
+      setFormError(t('password_required') || "Password is required");
+      return;
+    }
+
+    try {
+      const data = await loginUser({
+        email,
+        password,
+        tenant_slug: tenant,
+      }).unwrap();
+
+      console.log("Login success:", data);
+      Cookies.set("access_token", data.access_token, {
+        expires: 1,
+        secure: true,
+        sameSite: "strict",
+      });
+
+      Cookies.set("refresh_token", data.refresh_token, {
+        expires: 7,
+        secure: true,
+        sameSite: "strict",
+      });
+
+      // Store admin status if provided
+      if (data.admin !== undefined) {
+        Cookies.set("is_admin", data.admin ? "true" : "false", {
+          expires: 1,
+          secure: true,
+          sameSite: "strict",
+        });
+      }
+      
+      window.location.href = "/chat";
+    } catch (err) {
+      console.error("Login failed:", err);
+      setFormError(err?.data?.message || t('login_failed') || "Login failed");
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center">
+    <GuestRoute>
+      <div className="min-h-screen bg-white dark:bg-zinc-900 flex items-center justify-center">
       <div className="flex w-full items-center justify-center">
         <div className="w-full max-w-md space-y-8 px-4">
 
           {/* Logo + Heading */}
           <div className="text-center">
-            <div class="flex justify-center mb-6"><Image alt="Logo" loading="lazy" width="40" height="40" decoding="async" data-nimg="1" className="h-10 w-auto" style="color:transparent" src="https://lomex-ai-app.vercel.app/logo.svg"/></div>
-            <h2 className="mt-6 text-3xl font-bold text-black">Welcome back</h2>
-            <p className="text-gray-500 mt-2 text-sm">Please sign in to your account</p>
+            <div className="flex justify-center mb-6"><LomexLogo/></div>
+            <h2 className="mt-6 text-3xl font-bold text-black dark:text-white">{t('welcome_back')}</h2>
+            <p className="text-gray-500 dark:text-zinc-400 mt-2 text-sm">{t('please_Sign_in')}</p>
           </div>
 
           {/* Form */}
-          <form className="mt-8 space-y-6">
+          <form onSubmit={handleSubmit} className="mt-8 space-y-6">
             <div className="space-y-4">
+              <div>
+                <select
+                  value={tenant}
+                  onChange={(e) => setTenant(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100"
+                >
+                  <option value="lomex-ai">{t('default')}</option>
+                </select>
+              </div>
 
               {/* Email */}
               <div>
-                <label className="sr-only" htmlFor="email">Email address</label>
+                <label className="sr-only" htmlFor="email">{t('email_address')}</label>
                 <input
                   type="email"
                   id="email"
                   name="email"
                   autoComplete="email"
                   required
-                  placeholder="Email address"
+                  placeholder={t('email_address')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 shadow-sm outline-none transition focus:border-gray-400 focus:ring-2 focus:ring-gray-200"
+                  className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
                 />
               </div>
 
-              {/* Password */}
               <div>
-                <label className="sr-only" htmlFor="password">Password</label>
+                <label className="sr-only" htmlFor="password">{t('password')}</label>
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
@@ -50,47 +115,51 @@ export default function LomexAILogin() {
                     name="password"
                     autoComplete="current-password"
                     required
-                    placeholder="Password"
+                    placeholder={t('password')}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-10 text-sm text-gray-900 placeholder-gray-400 shadow-sm outline-none transition focus:border-gray-400 focus:ring-2 focus:ring-gray-200"
+                    className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 pr-10 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
                   />
                   <button
                     type="button"
                     tabIndex={-1}
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 hover:text-gray-600 transition"
+                    className="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 dark:text-zinc-500 hover:text-gray-600 dark:hover:text-zinc-300 transition"
                   >
                     {showPassword ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-5 0-9-4-9-7a9.77 9.77 0 012.168-3.832M6.343 6.343A9.956 9.956 0 0112 5c5 0 9 4 9 7a9.956 9.956 0 01-3.343 4.657M15 12a3 3 0 11-6 0 3 3 0 016 0zM3 3l18 18" />
-                      </svg>
+                      <HidePassword/>
                     ) : (
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.062 12.348a1 1 0 010-.696 10.75 10.75 0 0119.876 0 1 1 0 010 .696 10.75 10.75 0 01-19.876 0" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
+                     <ShowPassword/>
                     )}
-                    <span className="sr-only">{showPassword ? "Hide password" : "Show password"}</span>
                   </button>
                 </div>
               </div>
 
               {/* Forgot password */}
               <div className="text-right">
-                <a href="/dashboard/forgot-password" className="text-sm underline text-gray-700 hover:text-black transition">
-                  Forgot your password?
+                <a href="/forgot-password" className="text-sm underline text-gray-700 dark:text-zinc-400 hover:text-black dark:hover:text-white transition">
+                  {t('forgot_password')}?
                 </a>
               </div>
             </div>
+            {formError && (
+              <p className="text-red-500 text-sm">{formError}</p>
+            )}
+
+            {isError && (
+              <p className="text-red-500 text-sm">
+                {error?.data?.message || t('login_failed') || "Login failed"}
+              </p>
+            )}
 
             {/* Submit */}
             <div>
               <button
+                disabled={isLoading}
                 type="submit"
-                className="w-full rounded-md bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-900 active:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-400"
+                className="w-full rounded-md bg-black dark:bg-white px-4 py-2 text-sm font-medium text-white dark:text-black transition hover:bg-gray-900 dark:hover:bg-gray-200 active:bg-gray-800 dark:active:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 dark:focus:ring-zinc-500"
               >
-                Sign in
+                {isLoading ? t('signing_in') + "..." : t('sign_in')}
               </button>
             </div>
           </form>
@@ -98,5 +167,6 @@ export default function LomexAILogin() {
         </div>
       </div>
     </div>
+    </GuestRoute>
   );
 }

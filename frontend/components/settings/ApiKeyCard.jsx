@@ -1,11 +1,9 @@
 'use client'
-// components/settings/ApiKeyCard.jsx
-
 import { useState } from 'react'
-import { useI18n } from '@/lib/i18n'
+import { useTranslation } from 'react-i18next'
 
 export default function ApiKeyCard({ label, maskedValue, fullValue }) {
-  const { t } = useI18n()
+  const { t } = useTranslation()
   const [revealed, setRevealed] = useState(false)
 
   return (
@@ -21,7 +19,7 @@ export default function ApiKeyCard({ label, maskedValue, fullValue }) {
         onClick={() => setRevealed((r) => !r)}
         className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors flex-shrink-0"
       >
-        {revealed ? t.hide : t.reveal}
+        {revealed ? t('hide') : t('reveal')}
       </button>
     </div>
   )

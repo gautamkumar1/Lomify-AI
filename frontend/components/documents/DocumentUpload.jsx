@@ -1,11 +1,10 @@
 'use client'
-// components/documents/DocumentUpload.jsx
-
+import { UploadIcon } from 'lucide-react'
 import { useState, useRef } from 'react'
-import { useI18n } from '@/lib/i18n'
+import { useTranslation } from 'react-i18next'
 
 export default function DocumentUpload({ onUpload }) {
-  const { t } = useI18n()
+  const { t } = useTranslation()
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef(null)
 
@@ -29,20 +28,16 @@ export default function DocumentUpload({ onUpload }) {
         type="file"
         multiple
         className="hidden"
-        accept=".pdf,.docx,.md,.txt,.yaml"
+        accept=".pdf,.docx,.md,.txt,.yaml,.png,.jpg,.jpeg,.jfif"
         onChange={(e) => handleFiles(e.target.files)}
       />
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-        <path d="M5 4a2 2 0 012-2h11l7 7v19a2 2 0 01-2 2H7a2 2 0 01-2-2V4z" stroke={dragging ? '#3B82F6' : '#D1D5DB'} strokeWidth="1.6"/>
-        <path d="M18 2v7h7" stroke={dragging ? '#3B82F6' : '#D1D5DB'} strokeWidth="1.6" strokeLinejoin="round"/>
-        <path d="M11 18h10M11 22h7" stroke={dragging ? '#3B82F6' : '#D1D5DB'} strokeWidth="1.4" strokeLinecap="round"/>
-      </svg>
+      <UploadIcon/>
       <div className="text-center">
         <p className="text-sm text-gray-600">
-          {t.dragDrop}{' '}
-          <span className={`font-medium ${dragging ? 'text-blue-600' : 'text-blue-500'}`}>{t.clickToBrowse}</span>
+          {t('dragDrop')}{' '}
+          <span className={`font-medium ${dragging ? 'text-blue-600' : 'text-blue-500'}`}>{t('clickToBrowse')}</span>
         </p>
-        <p className="text-xs text-gray-400 mt-1">{t.fileTypes}</p>
+        <p className="text-xs text-gray-400 mt-1">{t('fileTypes')}</p>
       </div>
     </div>
   )

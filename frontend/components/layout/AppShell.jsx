@@ -10,7 +10,7 @@ export default function AppShell({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
-    <div className="flex h-screen bg-zinc-50 overflow-hidden">
+    <div className="flex h-screen bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
       <Sidebar
         collapsed={collapsed}
         onToggle={() => setCollapsed(c => !c)}

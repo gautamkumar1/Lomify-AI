@@ -1,141 +1,389 @@
 'use client'
 // lib/ChatContext.js
 
-import { createContext, useContext, useState, useCallback } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react'
+import { useDispatch } from 'react-redux'
+import { apiSlice } from './ApiSlice'
+import Cookies from 'js-cookie'
 
-const mockChats = [
-  { id: '1', title: 'Infrastructure migration plan' },
-  { id: '2', title: 'API documentation review' },
-  { id: '3', title: 'Security audit questions' },
-  { id: '4', title: 'Data pipeline architecture' },
-  { id: '5', title: 'Compliance requirements' },
-]
+const API_BASE =
+  `${process.env.NEXT_PUBLIC_API_URL}/api/v1` ||
+  'http://116.202.210.102:5030/api/v1'
 
-const mockChatMessages = [
-  { id: 'u1', role: 'user', content: 'Can you help me understand the security architecture for our multi-tenant setup?' },
-  {
-    id: 'a1',
-    role: 'assistant',
-    content: `Your multi-tenant architecture implements several layers of security isolation:\n\n**Row-Level Security (RLS)**\nEach tenant's data is isolated at the database level using PostgreSQL RLS policies. Every query automatically filters by the tenant's namespace, ensuring complete data separation.\n\n**Vector Namespace Isolation**\nDocument embeddings are stored in tenant-specific namespaces within the vector database. This prevents any cross-tenant information leakage during RAG operations.\n\n**Network Isolation**\nAll services run within Azure Sweden Central, with traffic encrypted in transit using TLS 1.3. Inter-service communication uses mTLS with certificate rotation every 24 hours.\n\n**Key Management**\nEncryption keys are managed per-tenant through Azure Key Vault, with automatic rotation schedules and audit logging for all key access operations.\n\nWould you like me to dive deeper into any of these areas?`,
-    sources: ['security-architecture.pdf', 'rls-policies.sql', 'network-diagram.md', 'azure-config.yaml', 'compliance-report.pdf', 'key-management.md'],
-    memoryContextUsed: true,
-  },
-]
+const MAX_RECENT = 5
+const SS_ACTIVE  = 'active_conversation_id'
+const SS_RECENT  = 'recent_conversation_ids'
 
-const buildInitialSessions = () => {
-  const sessions = {}
-  mockChats.forEach((chat, idx) => {
-    sessions[chat.id] = {
-      id: chat.id,
-      title: chat.title,
-      createdAt: new Date(Date.now() - (idx + 1) * 86400000 * 2).toISOString(),
-      messages: idx === 0 ? mockChatMessages : [
-        { id: 'u1', role: 'user', content: chat.title },
-        {
-          id: 'a1', role: 'assistant',
-          content: `Here's what I found about "${chat.title}" from your documents.`,
-          sources: ['security-architecture.pdf'],
-          memoryContextUsed: true,
-        },
-      ],
-    }
-  })
-  return sessions
+// ─── sessionStorage helpers ───────────────────────────────────────────────────
+
+function ssGet(key)        { try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null } }
+function ssSet(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)) } catch {} }
+function ssRemove(key)     { try { sessionStorage.removeItem(key) } catch {} }
+
+function pushRecentId(id) {
+  const ids = (ssGet(SS_RECENT) || []).filter((x) => x !== id)
+  ssSet(SS_RECENT, [id, ...ids].slice(0, MAX_RECENT))
 }
+function removeRecentId(id) {
+  ssSet(SS_RECENT, (ssGet(SS_RECENT) || []).filter((x) => x !== id))
+}
+
+// ─── Auth headers ─────────────────────────────────────────────────────────────
+
+function getAuthHeaders() {
+  const token = Cookies.get('access_token')
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
+// ─── SSE stream parser ────────────────────────────────────────────────────────
+
+async function* readSSEStream(response) {
+  const reader  = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop()
+    for (const line of lines) {
+      const t = line.trim()
+      if (t.startsWith('data:')) yield t.slice('data:'.length)
+    }
+  }
+  if (buffer.trim().startsWith('data:')) yield buffer.trim().slice('data:'.length)
+}
+
+// ─── Session factory ──────────────────────────────────────────────────────────
+
+function makeSession(id, overrides = {}) {
+  return {
+    id,
+    title:      'Loading…',
+    createdAt:  new Date().toISOString(),
+    messages:   [],
+    isLoading:  false,
+    isStreaming: false,
+    hydrated:   false,
+    error:      null,
+    ...overrides,
+  }
+}
+
+// ─── Context ──────────────────────────────────────────────────────────────────
 
 const ChatContext = createContext(null)
 
 export function ChatProvider({ children }) {
-  const [sessions, setSessions] = useState(buildInitialSessions)
-  const [activeChatId, setActiveChatId] = useState(null)
+  const dispatch = useDispatch()
 
-  const startNewChat = useCallback(() => setActiveChatId(null), [])
-  const openChat = useCallback((id) => setActiveChatId(id), [])
+  const [sessions,     setSessions]     = useState({})
+  const [activeChatId, setActiveChatId] = useState(() => ssGet(SS_ACTIVE))
 
-  const sendMessage = useCallback((text) => {
-    const userMsg = { id: `u-${Date.now()}`, role: 'user', content: text }
+  const streamControllers = useRef({})
 
-    if (!activeChatId) {
-      const newId = `chat-${Date.now()}`
-      setSessions((prev) => ({
-        [newId]: {
-          id: newId,
-          title: text.length > 45 ? text.slice(0, 45) + '…' : text,
-          createdAt: new Date().toISOString(),
-          messages: [userMsg],
-        },
-        ...prev,
-      }))
-      setActiveChatId(newId)
-      setTimeout(() => {
-        setSessions((prev) => {
-          const session = prev[newId]
-          if (!session) return prev
-          return {
-            ...prev,
-            [newId]: {
-              ...session,
-              messages: [
-                ...session.messages,
-                {
-                  id: `a-${Date.now()}`,
-                  role: 'assistant',
-                  content: `I've searched through your uploaded documents and found relevant information about "${text}".\n\nBased on the knowledge base, there are several key points to address. Would you like me to go deeper into any specific aspect?`,
-                  sources: ['security-architecture.pdf', 'compliance-report-2026.docx'],
-                  memoryContextUsed: true,
-                },
-              ],
-            },
-          }
-        })
-      }, 900)
-    } else {
-      setSessions((prev) => ({
-        ...prev,
-        [activeChatId]: {
-          ...prev[activeChatId],
-          messages: [...(prev[activeChatId]?.messages || []), userMsg],
-        },
-      }))
-      setTimeout(() => {
-        setSessions((prev) => {
-          const session = prev[activeChatId]
-          if (!session) return prev
-          return {
-            ...prev,
-            [activeChatId]: {
-              ...session,
-              messages: [
-                ...session.messages,
-                {
-                  id: `a-${Date.now()}`,
-                  role: 'assistant',
-                  content: `Based on your documents, here is what I found regarding your query about "${text}". Let me know if you need more detail on any part of this.`,
-                  sources: ['api-documentation.md'],
-                  memoryContextUsed: false,
-                },
-              ],
-            },
-          }
-        })
-      }, 900)
-    }
+  useEffect(() => {
+    activeChatId ? ssSet(SS_ACTIVE, activeChatId) : ssRemove(SS_ACTIVE)
   }, [activeChatId])
 
-  const deleteChat = useCallback((id) => {
-    setSessions((prev) => { const n = { ...prev }; delete n[id]; return n })
-    setActiveChatId((prev) => prev === id ? null : prev)
+  useEffect(() => {
+    const recentIds = ssGet(SS_RECENT) || []
+    const activeId  = ssGet(SS_ACTIVE)
+
+    if (recentIds.length > 0) {
+      setSessions((prev) => {
+        const next = { ...prev }
+        recentIds.forEach((id) => { if (!next[id]) next[id] = makeSession(id) })
+        return next
+      })
+    }
+
+    // Hydrate the active conversation so messages are ready on load
+    if (activeId) hydrate(activeId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []) 
+
+  const patchSession = useCallback((id, patch) => {
+    setSessions((prev) => prev[id] ? { ...prev, [id]: { ...prev[id], ...patch } } : prev)
   }, [])
 
-  const allSessions = Object.values(sessions).sort(
-    (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-  )
+  const appendToLastAssistantMessage = useCallback((id, chunk) => {
+    setSessions((prev) => {
+      if (!prev[id]) return prev
+      const msgs = [...prev[id].messages]
+      const last = msgs[msgs.length - 1]
+      if (!last || last.role !== 'assistant') return prev
+      msgs[msgs.length - 1] = { ...last, content: last.content + chunk }
+      return { ...prev, [id]: { ...prev[id], messages: msgs } }
+    })
+  }, [])
+
+  const hydrate = useCallback(async (conversationId) => {
+    setSessions((prev) => {
+      if (prev[conversationId]) return prev
+      return { ...prev, [conversationId]: makeSession(conversationId) }
+    })
+
+    patchSession(conversationId, { isLoading: true, error: null })
+
+    try {
+      const result = await dispatch(
+        apiSlice.endpoints.getConversation.initiate(conversationId, { forceRefetch: true })
+      )
+      if (result.error) throw new Error(result.error.data?.detail || 'Failed to load')
+
+      const messages = (result.data.messages || []).map((m) => ({
+        id:         m.id,
+        role:       m.role,
+        content:    m.content,
+        created_at: m.created_at,
+      }))
+
+      const firstUser = messages.find((m) => m.role === 'user')
+      const title = firstUser
+        ? firstUser.content.length > 45
+          ? firstUser.content.slice(0, 45) + '…'
+          : firstUser.content
+        : conversationId
+
+      setSessions((prev) => ({
+        ...prev,
+        [conversationId]: {
+          ...prev[conversationId],
+          title,
+          messages,
+          createdAt:  messages[0]?.created_at || new Date().toISOString(),
+          isLoading:  false,
+          hydrated:   true,
+        },
+      }))
+    } catch (err) {
+      patchSession(conversationId, {
+        isLoading: false,
+        error:     err.message || 'Failed to load conversation.',
+      })
+    }
+  }, [dispatch, patchSession])
+
+
+  const openChat = useCallback((id) => {
+    setActiveChatId(id)
+    pushRecentId(id)
+
+    setSessions((prev) => {
+      if (prev[id]) return prev
+      return { ...prev, [id]: makeSession(id) }
+    })
+
+    hydrate(id)
+  }, [hydrate])
+
+  const sendMessage = useCallback(async (text) => {
+    const trimmed = text.trim()
+    if (!trimmed) return
+
+    const userMsg = {
+      id:         `u-${Date.now()}`,
+      role:       'user',
+      content:    trimmed,
+      created_at: new Date().toISOString(),
+    }
+
+    // ── New conversation ──────────────────────────────────────────────────
+    if (!activeChatId) {
+      const tempId    = `temp-${Date.now()}`
+      const title     = trimmed.length > 45 ? trimmed.slice(0, 45) + '…' : trimmed
+      const createdAt = new Date().toISOString()
+
+      setSessions((prev) => ({
+        [tempId]: makeSession(tempId, { title, createdAt, messages: [userMsg], isLoading: true, hydrated: true }),
+        ...prev,
+      }))
+      setActiveChatId(tempId)
+
+      try {
+        const result = await dispatch(
+          apiSlice.endpoints.postChat.initiate({ message: trimmed })
+        )
+        if (result.error) throw new Error(result.error.data?.detail || 'Chat request failed')
+
+        const { conversation_id: realId, message: reply } = result.data
+
+        const assistantMsg = {
+          id:         `a-${Date.now()}`,
+          role:       'assistant',
+          content:    reply,
+          created_at: new Date().toISOString(),
+        }
+
+        setSessions((prev) => {
+          const temp = prev[tempId]
+          if (!temp) return prev
+          const next = { ...prev }
+          delete next[tempId]
+          next[realId] = { ...temp, id: realId, messages: [...temp.messages, assistantMsg], isLoading: false }
+          return next
+        })
+
+        setActiveChatId(realId)
+        pushRecentId(realId)
+      } catch (err) {
+        patchSession(tempId, { isLoading: false, error: err.message || 'Something went wrong.' })
+      }
+      return
+    }
+
+    // ── Follow-up: stream ─────────────────────────────────────────────────
+    const conversationId = activeChatId
+
+    streamControllers.current[conversationId]?.abort()
+    const controller = new AbortController()
+    streamControllers.current[conversationId] = controller
+
+    const placeholderId = `a-${Date.now()}`
+
+    setSessions((prev) => {
+      if (!prev[conversationId]) return prev
+      return {
+        ...prev,
+        [conversationId]: {
+          ...prev[conversationId],
+          messages: [
+            ...prev[conversationId].messages,
+            userMsg,
+            { id: placeholderId, role: 'assistant', content: '', created_at: new Date().toISOString() },
+          ],
+          isStreaming: true,
+          error:       null,
+        },
+      }
+    })
+
+    try {
+      const res = await fetch(`${API_BASE}/chat/stream`, {
+        method:  'POST',
+        headers: getAuthHeaders(),
+        body:    JSON.stringify({ conversation_id: conversationId, message: trimmed }),
+        signal:  controller.signal,
+      })
+      if (!res.ok) throw new Error(`Stream failed (${res.status})`)
+
+      for await (const chunk of readSSEStream(res)) {
+        appendToLastAssistantMessage(conversationId, chunk)
+      }
+
+      patchSession(conversationId, { isStreaming: false })
+    } catch (err) {
+      if (err.name === 'AbortError') return
+      setSessions((prev) => {
+        if (!prev[conversationId]) return prev
+        return {
+          ...prev,
+          [conversationId]: {
+            ...prev[conversationId],
+            messages:    prev[conversationId].messages.filter((m) => m.id !== placeholderId),
+            isStreaming: false,
+            error:       err.message || 'Stream failed. Please try again.',
+          },
+        }
+      })
+    } finally {
+      delete streamControllers.current[conversationId]
+    }
+  }, [activeChatId, dispatch, patchSession, appendToLastAssistantMessage])
+
+  
+  const regenerateMessage = useCallback(async (assistantMessageId) => {
+  if (!activeChatId) return
+  const conversationId = activeChatId
+
+  const session = sessions[conversationId]
+  if (!session) return
+
+  const assistantIdx = session.messages.findIndex((m) => m.id === assistantMessageId)
+  if (assistantIdx === -1) return
+  const userMsg = session.messages[assistantIdx - 1]
+  if (!userMsg || userMsg.role !== 'user') return
+
+  streamControllers.current[conversationId]?.abort()
+  const controller = new AbortController()
+  streamControllers.current[conversationId] = controller
+
+  setSessions((prev) => {
+    if (!prev[conversationId]) return prev
+    const messages = [...prev[conversationId].messages]
+    messages[assistantIdx] = { ...messages[assistantIdx], content: '' }
+    return {
+      ...prev,
+      [conversationId]: { ...prev[conversationId], messages, isStreaming: true, error: null },
+    }
+  })
+
+  try {
+    const res = await fetch(`${API_BASE}/chat/stream`, {
+      method:  'POST',
+      headers: getAuthHeaders(),
+      body:    JSON.stringify({ conversation_id: conversationId, message: userMsg.content }),
+      signal:  controller.signal,
+    })
+    if (!res.ok) throw new Error(`Stream failed (${res.status})`)
+
+    for await (const chunk of readSSEStream(res)) {
+      setSessions((prev) => {
+        if (!prev[conversationId]) return prev
+        const msgs = [...prev[conversationId].messages]
+        if (!msgs[assistantIdx]) return prev
+        msgs[assistantIdx] = { ...msgs[assistantIdx], content: msgs[assistantIdx].content + chunk }
+        return { ...prev, [conversationId]: { ...prev[conversationId], messages: msgs } }
+      })
+    }
+
+    patchSession(conversationId, { isStreaming: false })
+  } catch (err) {
+    if (err.name === 'AbortError') return
+    patchSession(conversationId, {
+      isStreaming: false,
+      error: err.message || 'Regeneration failed.',
+    })
+  } finally {
+    delete streamControllers.current[conversationId]
+  }
+}, [activeChatId, sessions, patchSession])
+
+  const startNewChat = useCallback(() => setActiveChatId(null), [])
+
+  const deleteChat = useCallback((id) => {
+    streamControllers.current[id]?.abort()
+    delete streamControllers.current[id]
+    setSessions((prev) => { const n = { ...prev }; delete n[id]; return n })
+    setActiveChatId((prev) => prev === id ? null : prev)
+    removeRecentId(id)
+  }, [])
+
+  const clearError = useCallback((id) => {
+    patchSession(id ?? activeChatId, { error: null })
+  }, [activeChatId, patchSession])
+
+  const allSessions = Object.values(sessions)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, MAX_RECENT)
 
   return (
     <ChatContext.Provider value={{
-      sessions, allSessions,
-      activeChatId, activeSession: activeChatId ? sessions[activeChatId] : null,
-      startNewChat, openChat, sendMessage, deleteChat,
+      sessions,
+      allSessions,
+      activeChatId,
+      activeSession: activeChatId ? sessions[activeChatId] ?? null : null,
+      startNewChat,
+      openChat,
+      sendMessage,
+      regenerateMessage,
+      deleteChat,
+      clearError,
     }}>
       {children}
     </ChatContext.Provider>
