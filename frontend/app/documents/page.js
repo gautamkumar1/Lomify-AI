@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
 import DocumentUpload from '@/components/documents/DocumentUpload'
-import { useUploadDocumentMutation, useGetDocumentsQuery } from '@/lib/ApiSlice'
+import { useUploadDocumentMutation, useGetDocumentsQuery, useDeleteDocumentMutation } from '@/lib/ApiSlice'
 import { Upload, Search, Loader2 } from 'lucide-react'
 import ProtectedRoute from '@/components/auth/ProtectedRoute'
 function normalizeDoc(doc) {
@@ -25,7 +25,8 @@ export default function DocumentsPage() {
   const [search,    setSearch]    = useState('')
   const [localDocs, setLocalDocs] = useState([]) 
 
-  const [uploadDocument]              = useUploadDocumentMutation()
+  const [uploadDocument]   = useUploadDocumentMutation()
+  const [deleteDocument]   = useDeleteDocumentMutation()
   const { data, isLoading, isError, refetch } = useGetDocumentsQuery()
 
   const serverDocs = useMemo(() => {
@@ -82,8 +83,21 @@ export default function DocumentsPage() {
     }))
   }
 
-  const handleDelete = (id) => {
-    setLocalDocs((prev) => prev.filter((d) => d.id !== id))
+  const handleDelete = async (id) => {
+    // Optimistic rows (e.g. optimistic-*) are only in local state
+    if (String(id).startsWith('optimistic-')) {
+      setLocalDocs((prev) => prev.filter((d) => d.id !== id))
+      return
+    }
+    try {
+      await deleteDocument(id).unwrap()
+      setLocalDocs((prev) => prev.filter((d) => d.id !== id))
+      refetch()
+    } catch (err) {
+      console.error('Delete failed:', err)
+      // Optionally show toast; list will refresh on next refetch
+      refetch()
+    }
   }
 
   return (

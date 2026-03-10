@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useLoginUserMutation } from "@/lib/ApiSlice";
 import { useTranslation } from "react-i18next";
 import Cookies from "js-cookie";
+import { getAuthCookieOptions, getRefreshCookieOptions } from "@/lib/cookieOptions";
 import { HidePassword, LomexLogo, ShowPassword } from "@/Icons/Icons";
 import GuestRoute from "@/components/auth/GuestRoute";
 
@@ -36,25 +37,12 @@ export default function LomexAILogin() {
       }).unwrap();
 
       console.log("Login success:", data);
-      Cookies.set("access_token", data.access_token, {
-        expires: 1,
-        secure: true,
-        sameSite: "strict",
-      });
-
-      Cookies.set("refresh_token", data.refresh_token, {
-        expires: 7,
-        secure: true,
-        sameSite: "strict",
-      });
+      Cookies.set("access_token", data.access_token, getAuthCookieOptions());
+      Cookies.set("refresh_token", data.refresh_token, getRefreshCookieOptions());
 
       // Store admin status if provided
       if (data.admin !== undefined) {
-        Cookies.set("is_admin", data.admin ? "true" : "false", {
-          expires: 1,
-          secure: true,
-          sameSite: "strict",
-        });
+        Cookies.set("is_admin", data.admin ? "true" : "false", getAuthCookieOptions());
       }
       
       window.location.href = "/chat";

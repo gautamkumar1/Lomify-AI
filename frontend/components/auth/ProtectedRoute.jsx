@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useGetMeQuery } from '@/lib/ApiSlice'
 import Cookies from 'js-cookie'
+import { getAuthCookieOptions } from '@/lib/cookieOptions'
 
 export default function ProtectedRoute({ children }) {
   const router = useRouter()
@@ -27,17 +28,9 @@ export default function ProtectedRoute({ children }) {
       const isAdmin = user.is_superuser === true || user.admin === true
       const currentAdminCookie = Cookies.get('is_admin')
       if (isAdmin && currentAdminCookie !== 'true') {
-        Cookies.set('is_admin', 'true', {
-          expires: 1,
-          secure: true,
-          sameSite: 'strict',
-        })
+        Cookies.set('is_admin', 'true', getAuthCookieOptions())
       } else if (!isAdmin && currentAdminCookie === 'true') {
-        Cookies.set('is_admin', 'false', {
-          expires: 1,
-          secure: true,
-          sameSite: 'strict',
-        })
+        Cookies.set('is_admin', 'false', getAuthCookieOptions())
       }
     }
 

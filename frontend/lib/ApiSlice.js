@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import Cookies from "js-cookie";
+import { getAuthCookieOptions, getRefreshCookieOptions } from "./cookieOptions";
 
 const baseQuery = fetchBaseQuery({
   baseUrl:
@@ -60,18 +61,8 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
 
             if (refreshResult?.data) {
               // Update tokens in cookies
-              Cookies.set("access_token", refreshResult.data.access_token, {
-                expires: 1,
-                secure: true,
-                sameSite: "strict",
-              });
-
-              Cookies.set("refresh_token", refreshResult.data.refresh_token, {
-                expires: 7,
-                secure: true,
-                sameSite: "strict",
-              });
-
+              Cookies.set("access_token", refreshResult.data.access_token, getAuthCookieOptions());
+              Cookies.set("refresh_token", refreshResult.data.refresh_token, getRefreshCookieOptions());
               return true; // Success
             } else {
               Cookies.remove("access_token");
@@ -199,6 +190,14 @@ getDocuments: builder.query({
   query: () => '/documents',
   providesTags: ['Documents'],
 }),
+
+deleteDocument: builder.mutation({
+  query: (documentId) => ({
+    url: `/documents/${documentId}`,
+    method: 'DELETE',
+  }),
+  invalidatesTags: ['Documents'],
+}),
   }),
 });
 
@@ -213,5 +212,6 @@ export const {
   useGetConversationQuery,
   useGetChatHistoryQuery,
   useUploadDocumentMutation,
-  useGetDocumentsQuery
+  useGetDocumentsQuery,
+  useDeleteDocumentMutation,
 } = apiSlice;

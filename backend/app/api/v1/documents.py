@@ -168,6 +168,36 @@ async def list_documents(
     return DocumentsListResponse(documents=documents)
 
 
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_document(
+    document_id: UUID,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete a document and its chunks. Only documents belonging to the current tenant can be deleted."""
+    await set_request_tenant_id(session, current_user.tenant_id)
+    result = await session.execute(
+        select(DocumentModel).where(
+            DocumentModel.id == document_id,
+            DocumentModel.tenant_id == current_user.tenant_id,
+        )
+    )
+    doc = result.scalars().first()
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_not_found", "message": "Document not found"},
+        )
+    await session.delete(doc)
+    logger.info(
+        "Document deleted",
+        extra={"document_id": str(document_id), "tenant_id": str(current_user.tenant_id)},
+    )
+
+
 @router.post(
     "/search",
     response_model=DocumentSearchResponse,
