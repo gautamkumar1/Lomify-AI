@@ -5,16 +5,21 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DocumentIcon, RemoveIcon } from '@/Icons/Icons'
 
-// API returns uppercase: 'READY' | 'PENDING' | 'FAILED'
+// API returns uppercase: 'READY' | 'PENDING' | 'PROCESSING' | 'FAILED'
 const STATUS_STYLES = {
-  READY:   'bg-emerald-50 text-emerald-600',
-  PENDING: 'bg-amber-50  text-amber-600',
-  FAILED:  'bg-red-50    text-red-500',
+  READY:      'bg-emerald-50 text-emerald-600',
+  PENDING:    'bg-amber-50  text-amber-600',
+  PROCESSING: 'bg-sky-50    text-sky-600',
+  FAILED:     'bg-red-50    text-red-500',
 }
 
 function StatusBadge({ status }) {
+  const isInProgress = status === 'PENDING' || status === 'PROCESSING'
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold capitalize ${STATUS_STYLES[status] ?? 'bg-zinc-100 text-zinc-500'}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold capitalize ${STATUS_STYLES[status] ?? 'bg-zinc-100 text-zinc-500'}`}>
+      {isInProgress && (
+        <span className="inline-block w-2.5 h-2.5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden />
+      )}
       {status?.toLowerCase() ?? '—'}
     </span>
   )

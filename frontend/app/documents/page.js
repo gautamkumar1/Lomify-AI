@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
@@ -8,6 +8,8 @@ import DocumentUpload from '@/components/documents/DocumentUpload'
 import { useUploadDocumentMutation, useGetDocumentsQuery, useDeleteDocumentMutation } from '@/lib/ApiSlice'
 import { Upload, Search, Loader2 } from 'lucide-react'
 import ProtectedRoute from '@/components/auth/ProtectedRoute'
+
+const POLL_INTERVAL_MS = 3000
 function normalizeDoc(doc) {
   return {
     id:       doc.id,
@@ -27,13 +29,41 @@ export default function DocumentsPage() {
 
   const [uploadDocument]   = useUploadDocumentMutation()
   const [deleteDocument]   = useDeleteDocumentMutation()
-  const { data, isLoading, isError, refetch } = useGetDocumentsQuery()
 
-  const serverDocs = useMemo(() => {
-    return (data?.documents ?? []).map(normalizeDoc)
-  }, [data])
+  const [isTabVisible, setIsTabVisible] = useState(
+    typeof document !== 'undefined' ? !document.hidden : true
+  )
+  const prevDataRef = useRef(undefined)
+  useEffect(() => {
+    const onVisibilityChange = () => setIsTabVisible(!document.hidden)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [])
 
-  // Keep optimistic rows that haven't been confirmed by server yet
+  // Poll when any doc is in progress (server PENDING/PROCESSING or local _uploading).
+  // Use previous render's data (prevDataRef) to decide polling; can't use `data` here (not yet initialized).
+  const { data, isLoading, isError, refetch } = useGetDocumentsQuery(undefined, {
+    pollingInterval: (() => {
+      const prevData = prevDataRef.current
+      const prevServerDocs = (prevData?.documents ?? []).map(normalizeDoc)
+      const prevServerIds = new Set(prevServerDocs.map((d) => d.id))
+      const prevAllDocs = [
+        ...localDocs.filter((d) => !prevServerIds.has(d.id)),
+        ...prevServerDocs,
+      ]
+      const hasPendingOrProcessing = prevAllDocs.some(
+        (d) =>
+          d._uploading ||
+          d.status === 'PENDING' ||
+          d.status === 'PROCESSING'
+      )
+      return hasPendingOrProcessing && isTabVisible ? POLL_INTERVAL_MS : 0
+    })(),
+    refetchOnFocus: true,
+  })
+  prevDataRef.current = data
+
+  const serverDocs = useMemo(() => (data?.documents ?? []).map(normalizeDoc), [data])
   const serverIds = new Set(serverDocs.map((d) => d.id))
   const allDocs   = [
     ...localDocs.filter((d) => !serverIds.has(d.id)),

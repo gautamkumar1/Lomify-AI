@@ -28,5 +28,47 @@ services:
     ports:
       - "6379:6379"
 
+  backend:
+    build: .
+    container_name: lomex_ai_backend
+    restart: unless-stopped
+    ports:
+      - "5030:5000"
+    env_file:
+      - .env
+    # environment:
+    #   DATABASE_URL: postgresql+asyncpg://lomexai:lomex123@postgres:5432/lomex_ai
+    #   REDIS_HOST: redis
+    #   REDIS_PORT: "6379"
+    #   REDIS_DB: "0"
+    #   SECRET_KEY: change-me-in-production-min-32-chars-please-use-openssl-rand-hex-32
+    #   NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5000"]
+
+  celery:
+    build: .
+    container_name: lomex_ai_celery
+    restart: unless-stopped
+    env_file:
+      - .env
+    # environment:
+    #   DATABASE_URL: postgresql+asyncpg://lomexai:lomex123@postgres:5432/lomex_ai
+    #   REDIS_HOST: redis
+    #   REDIS_PORT: "6379"
+    #   REDIS_DB: "0"
+    #   SECRET_KEY: change-me-in-production-min-32-chars-please-use-openssl-rand-hex-32
+    #   NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: ["celery", "-A", "workers.celery_app", "worker", "-l", "info"]
+
 volumes:
   lomex-ai-db-data:

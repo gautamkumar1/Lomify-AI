@@ -1,0 +1,12 @@
+venv
+.venv
+.env
+*.pyc
+__pycache__
+.git
+.gitignore
+*.md
+.pytest_cache
+.coverage
+htmlcov
+*.log
