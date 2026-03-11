@@ -1,64 +1,44 @@
 'use client'
+
 import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Paperclip, Send, X, FileText, Globe, Mic, Code2 } from 'lucide-react'
+import { Paperclip, ArrowUp, X, FileText, Globe, Mic, Code2, PencilLine, Save } from 'lucide-react'
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+import prettier from "prettier/standalone"
+import parserBabel from "prettier/plugins/babel.mjs"
+import parserHtml from "prettier/plugins/html.mjs"
+import parserPostcss from "prettier/plugins/postcss.mjs"
+
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter"
+import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism"
 
 const URL_RE = /^(https?:\/\/)[\w\-._~:/?#[\]@!$&'()*+,;=%]+$/i
 
 function detectType(text) {
   const trimmed = text.trim()
   if (URL_RE.test(trimmed)) return 'url'
-  if (looksLikeCode(trimmed)) return 'code'
+  if (trimmed.includes('\n')) return 'code'
   return 'text'
 }
 
-function looksLikeCode(str) {
-  const lines = str.split('\n')
-  if (lines.length < 2) {
-    return /^(const|let|var|function|import|export|class|def |<[a-zA-Z]|#include|SELECT |FROM |package )/.test(str)
-  }
-  let codeScore = 0
-  for (const line of lines) {
-    if (/^\s*(\/\/|#|\/\*|\*|<!--)/.test(line)) codeScore++
-    if (/[{};=><()[\]]/.test(line)) codeScore++
-    if (/^\s+(if|else|for|while|return|def |class |const |let |var )/.test(line)) codeScore++
-  }
-  return codeScore >= lines.length * 0.5
-}
-
-const LANG_HINTS = [
-  [/^\s*<(!DOCTYPE|html|head|body)/i, 'HTML'],
-  [/import .+ from ['"]|export (default|const|function)/, 'JS/TS'],
-  [/def\s+\w+\(|import\s+\w+|print\(/, 'Python'],
-  [/#include\s*<|int\s+main\(/, 'C/C++'],
-  [/SELECT\s+.+FROM/i, 'SQL'],
-  [/^\s*\{[\s\S]*"[\w]+"\s*:/, 'JSON'],
-  [/^\s*[\w-]+\s*:\s*[\w#'"(]/, 'CSS'],
-]
-
 function detectLang(code) {
-  for (const [re, lang] of LANG_HINTS) if (re.test(code)) return lang
-  return 'Code'
+  if (code.includes("import") || code.includes("const")) return "javascript"
+  if (code.includes("<html")) return "html"
+  if (code.includes("def ")) return "python"
+  return "javascript"
 }
 
-function getDomain(url) {
-  try { return new URL(url).hostname.replace('www.', '') } catch { return url }
-}
-
-// ── Component ─────────────────────────────────────────────────────────────────
-
-export default function ChatInput({ onSend, onAttach, isGenerating = false, onStop }) {
+export default function ChatInput({ onSend }) {
   const { t } = useTranslation()
+
   const [value, setValue] = useState('')
   const [attachments, setAttachments] = useState([])
   const [richBlocks, setRichBlocks] = useState([])
-  const [isDragging, setIsDragging] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [editingValue, setEditingValue] = useState('')
 
   const textareaRef = useRef(null)
   const fileInputRef = useRef(null)
-  const containerRef = useRef(null)
 
   useEffect(() => {
     const el = textareaRef.current
@@ -67,68 +47,58 @@ export default function ChatInput({ onSend, onAttach, isGenerating = false, onSt
     el.style.height = Math.min(el.scrollHeight, 200) + 'px'
   }, [value])
 
-  useEffect(() => {
-    return () => attachments.forEach((a) => URL.revokeObjectURL(a.url))
-  }, [attachments])
+  const formatCode = async (code) => {
+    try {
+      return await prettier.format(code, {
+        parser: "babel",
+        plugins: [parserBabel, parserHtml, parserPostcss],
+        semi: true,
+        singleQuote: true,
+      })
+    } catch {
+      return code
+    }
+  }
 
   const addAttachment = (file) => {
     const url = URL.createObjectURL(file)
-    setAttachments((prev) => [...prev, { file, url, id: Date.now() + Math.random() }])
-    onAttach?.(file)
+    setAttachments(prev => [...prev, { file, url, id: crypto.randomUUID() }])
   }
 
-  const removeAttachment = (id) => {
-    setAttachments((prev) => {
-      const found = prev.find((a) => a.id === id)
-      if (found) URL.revokeObjectURL(found.url)
-      return prev.filter((a) => a.id !== id)
-    })
-  }
+  const removeAttachment = (id) => setAttachments(prev => prev.filter(a => a.id !== id))
 
   const addRichBlock = (content, type) => {
-    setRichBlocks((prev) => [...prev, {
-      id: Date.now() + Math.random(),
+    setRichBlocks(prev => [...prev, {
+      id: crypto.randomUUID(),
       type,
       content,
-      lang: type === 'code' ? detectLang(content) : null,
+      lang: detectLang(content),
     }])
   }
 
-  const removeRichBlock = (id) => setRichBlocks((prev) => prev.filter((b) => b.id !== id))
+  const removeRichBlock = (id) => setRichBlocks(prev => prev.filter(b => b.id !== id))
+
+  const saveEdit = async (id) => {
+    let newContent = editingValue
+    const block = richBlocks.find(b => b.id === id)
+    if (block?.type === 'code') newContent = await formatCode(editingValue)
+    setRichBlocks(prev => prev.map(b => b.id === id ? { ...b, content: newContent } : b))
+    setEditingId(null)
+  }
 
   useEffect(() => {
     const handlePaste = (e) => {
-      const items = Array.from(e.clipboardData?.items || [])
-      const imageItem = items.find((i) => i.type.startsWith('image/'))
-      if (imageItem) {
-        const file = imageItem.getAsFile()
-        if (file) { addAttachment(file); return }
-      }
-
       const pasted = e.clipboardData?.getData('text') || ''
       if (!pasted.trim()) return
-
-      const kind = detectType(pasted)
-      if (kind === 'url' || kind === 'code') {
+      const type = detectType(pasted)
+      if (type === 'url' || type === 'code') {
         e.preventDefault()
-        addRichBlock(pasted.trim(), kind)
+        addRichBlock(pasted, type)
       }
     }
     window.addEventListener('paste', handlePaste)
     return () => window.removeEventListener('paste', handlePaste)
   }, [])
-
-  const canSend = value.trim().length > 0 || attachments.length > 0 || richBlocks.length > 0
-
-  const handleSend = () => {
-    if (!canSend || isGenerating) return
-    onSend?.(value.trim(), attachments, richBlocks)
-    setValue('')
-    attachments.forEach((a) => URL.revokeObjectURL(a.url))
-    setAttachments([])
-    setRichBlocks([])
-    if (textareaRef.current) textareaRef.current.style.height = 'auto'
-  }
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -137,203 +107,201 @@ export default function ChatInput({ onSend, onAttach, isGenerating = false, onSt
     }
   }
 
-  const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true) }
-  const handleDragLeave = (e) => {
-    if (!containerRef.current?.contains(e.relatedTarget)) setIsDragging(false)
-  }
-  const handleDrop = (e) => {
-    e.preventDefault()
-    setIsDragging(false)
-    const file = e.dataTransfer.files?.[0]
-    if (file) addAttachment(file)
+  const handleSend = () => {
+    if (!value.trim() && !attachments.length && !richBlocks.length) return
+    onSend?.(value, attachments, richBlocks)
+    setValue('')
+    setAttachments([])
+    setRichBlocks([])
   }
 
-  const isImage = (file) => file.type.startsWith('image/')
-  const hasTopContent = attachments.length > 0 || richBlocks.length > 0
+  const hasContent = value.trim() || attachments.length > 0 || richBlocks.length > 0
+  const hasPreviews = attachments.length > 0 || richBlocks.length > 0
 
   return (
-    <div
-      ref={containerRef}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={`relative w-full max-w-3xl mx-auto rounded-2xl border transition-all duration-150
-        bg-white dark:bg-[#141A1F]
-        ${isDragging
-          ? 'border-[#7A9EAD] ring-2 ring-[#7A9EAD]/20'
-          : 'border-[#E2E8EA] dark:border-[#3A4A52] hover:border-[#7A9EAD]/50 dark:hover:border-[#7A9EAD]/50'
-        }
-        focus-within:border-[#7A9EAD] dark:focus-within:border-[#7A9EAD]
-        focus-within:ring-2 focus-within:ring-[#7A9EAD]/10 dark:focus-within:ring-[#7A9EAD]/10`}
-    >
-      {isDragging && (
-        <div className="absolute inset-0 z-10 rounded-2xl bg-[#EEF3F5]/90 dark:bg-[#141A1F]/90 flex items-center justify-center pointer-events-none">
-          <div className="flex items-center gap-2 text-[#527A8A] dark:text-[#7A9EAD] text-sm font-medium">
-            <Paperclip className="w-4 h-4" />
-            Drop to attach
-          </div>
-        </div>
-      )}
+    <div className="w-full max-w-3xl mx-auto">
+      <div className="relative rounded-3xl border border-gray-200 dark:border-[#383838] bg-white dark:bg-[#2f2f2f] shadow-lg overflow-hidden">
 
-      {hasTopContent && (
-        <div className="flex flex-wrap gap-2 px-4 pt-3">
+        {/* ── Attachments & Rich Blocks ── */}
+        {hasPreviews && (
+          <div className="flex flex-wrap gap-2 px-4 pt-3">
 
-          {attachments.map(({ id, file, url }) => (
-            <div key={id} className="relative group shrink-0">
-              {isImage(file) ? (
-                <>
-                  <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#E2E8EA] dark:border-[#3A4A52]">
-                    <img src={url} alt={file.name} className="w-full h-full object-cover" />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeAttachment(id)}
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#17171C] dark:bg-[#F6F6F4] text-[#F6F6F4] dark:text-[#17171C] flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </>
-              ) : (
-                <div className="relative flex items-center gap-2 px-3 py-2 pr-7 rounded-xl border border-[#E2E8EA] dark:border-[#3A4A52] bg-[#EEF3F5] dark:bg-[#1E2A30] max-w-[180px]">
-                  <FileText className="w-4 h-4 shrink-0 text-[#7A9EAD]" />
-                  <div className="min-w-0">
-                    <p className="text-[12px] font-medium text-[#17171C] dark:text-[#F6F6F4] truncate">{file.name}</p>
-                    <p className="text-[10px] text-[#7A9EAD]">{(file.size / 1024).toFixed(1)} KB</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeAttachment(id)}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center text-[#7A9EAD] hover:bg-[#E2E8EA] dark:hover:bg-[#3A4A52] transition-all"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-
-          {richBlocks.map((block) => (
-            <div key={block.id} className="relative group shrink-0">
-
-              {block.type === 'url' && (
-                <div className="relative flex items-center gap-2 px-3 py-2 pr-7 rounded-xl border border-[#C8DDE5] dark:border-[#2E4A5A] bg-[#EEF6FA] dark:bg-[#1A2C38] max-w-[220px]">
-                  <div className="w-5 h-5 rounded-md overflow-hidden shrink-0 bg-white dark:bg-[#1E2A30] border border-[#E2E8EA] dark:border-[#3A4A52] flex items-center justify-center">
-                    <img
-                      src={`https://www.google.com/s2/favicons?domain=${getDomain(block.content)}&sz=32`}
-                      alt=""
-                      className="w-4 h-4 object-contain"
-                      onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextSibling.style.display = 'flex' }}
-                    />
-                    <Globe className="w-3 h-3 text-[#7A9EAD] hidden" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-[#527A8A] dark:text-[#7AB8CC] uppercase tracking-wide leading-none mb-0.5">Link</p>
-                    <p className="text-[12px] font-medium text-[#17171C] dark:text-[#F6F6F4] truncate">{getDomain(block.content)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeRichBlock(block.id)}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center text-[#7A9EAD] hover:bg-[#D0E8F0] dark:hover:bg-[#2E4A5A] transition-all"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </div>
-              )}
-
-              {block.type === 'code' && (
-                <div className="relative rounded-xl border border-[#D4D0E8] dark:border-[#3A3A52] bg-[#F5F4FA] dark:bg-[#1A1A2E] max-w-[260px] overflow-hidden">
-                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#D4D0E8] dark:border-[#3A3A52] bg-[#EEEDF6] dark:bg-[#22223A]">
-                    <div className="flex items-center gap-1.5">
-                      <Code2 className="w-3.5 h-3.5 text-[#7A70AD] dark:text-[#9B90CC]" />
-                      <span className="text-[11px] font-semibold text-[#7A70AD] dark:text-[#9B90CC] uppercase tracking-wide">{block.lang}</span>
-                    </div>
+            {attachments.map(({ id, file, url }) => (
+              <div key={id} className="relative group">
+                {file.type.startsWith('image/') ? (
+                  <>
+                    <img src={url} className="w-14 h-14 object-cover rounded-xl border border-black/10 dark:border-white/10" />
                     <button
-                      type="button"
-                      onClick={() => removeRichBlock(block.id)}
-                      className="w-4 h-4 rounded-full flex items-center justify-center text-[#7A70AD] dark:text-[#9B90CC] hover:bg-[#D4D0E8] dark:hover:bg-[#3A3A52] transition-all"
+                      onClick={() => removeAttachment(id)}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-gray-800 dark:bg-[#1a1a1a] border border-black/20 dark:border-white/20 text-white/70 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                     >
-                      <X className="w-2.5 h-2.5" />
+                      <X size={10} />
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex items-center gap-2 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 px-3 py-2 rounded-xl">
+                    <FileText className="w-4 h-4 text-gray-400 dark:text-white/40 shrink-0" />
+                    <span className="text-xs text-gray-600 dark:text-white/70 max-w-[120px] truncate">{file.name}</span>
+                    <button
+                      onClick={() => removeAttachment(id)}
+                      className="ml-1 text-gray-400 dark:text-white/30 hover:text-gray-600 dark:hover:text-white/60 transition-colors"
+                    >
+                      <X size={11} />
                     </button>
                   </div>
-                  <pre className="px-3 py-2 text-[11px] font-mono text-[#3A3060] dark:text-[#C8C4E8] leading-relaxed overflow-hidden" style={{ maxHeight: 60 }}>
-                    <code>{block.content.split('\n').slice(0, 3).join('\n')}{block.content.split('\n').length > 3 ? '\n…' : ''}</code>
-                  </pre>
-                </div>
-              )}
+                )}
+              </div>
+            ))}
 
-            </div>
-          ))}
-        </div>
-      )}
+            {richBlocks.map(block => (
+              <div key={block.id} className="w-full">
 
-      <div className="px-4 pt-3 pb-2">
-        <textarea
-          ref={textareaRef}
-          rows={1}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={t('askAnything') || 'How can I help you today?'}
-          className="w-full resize-none bg-transparent text-[15px] text-[#17171C] dark:text-[#F6F6F4] placeholder-[#7A9EAD]/60 dark:placeholder-[#3A4A52] outline-none leading-relaxed overflow-y-auto"
-          style={{ minHeight: 24, maxHeight: 200 }}
-        />
-      </div>
+                {/* URL block */}
+                {block.type === 'url' && (
+                  <div className="flex items-center gap-2.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 px-3 py-2.5 rounded-2xl">
+                    <Globe className="w-4 h-4 text-blue-500 dark:text-blue-400 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      {editingId === block.id ? (
+                        <input
+                          value={editingValue}
+                          onChange={e => setEditingValue(e.target.value)}
+                          className="w-full bg-gray-100 dark:bg-white/10 border border-gray-300 dark:border-white/20 rounded-lg px-2 py-1 text-xs text-gray-800 dark:text-white outline-none"
+                          autoFocus
+                        />
+                      ) : (
+                        <a href={block.content} target="_blank" rel="noreferrer"
+                          className="text-blue-500 dark:text-blue-400 text-xs break-all hover:underline line-clamp-1">
+                          {block.content}
+                        </a>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {editingId === block.id ? (
+                        <button onClick={() => saveEdit(block.id)}
+                          className="text-[11px] bg-gray-200 dark:bg-white/10 hover:bg-gray-300 dark:hover:bg-white/20 text-gray-800 dark:text-white px-2 py-1 rounded-lg transition-colors">
+                          Save
+                        </button>
+                      ) : (
+                        <button onClick={() => { setEditingId(block.id); setEditingValue(block.content) }}
+                          className="text-[11px] text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/70 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors">
+                          Edit
+                        </button>
+                      )}
+                      <button onClick={() => removeRichBlock(block.id)}
+                        className="text-gray-300 dark:text-white/30 hover:text-red-400 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors">
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-      <div className="flex items-center justify-between px-3 pb-3 pt-1">
-        <div className="flex items-center gap-1">
-          <input
-            ref={fileInputRef}
-            type="file"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) addAttachment(file)
-              e.target.value = ''
-            }}
+                {/* Code block */}
+                {block.type === 'code' && (
+                  <div className="border border-gray-200 dark:border-white/10 rounded-2xl overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-white/5 border-b border-gray-200 dark:border-white/10">
+                      <div className="flex items-center gap-2">
+                        <Code2 className="w-3.5 h-3.5 text-gray-400 dark:text-white/30" />
+                        <span className="text-[11px] text-gray-400 dark:text-white/40 font-mono">{block.lang}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {editingId === block.id ? (
+                          <button onClick={() => saveEdit(block.id)}
+                            className="text-[11px] bg-gray-200 dark:bg-white/10 hover:bg-gray-300 dark:hover:bg-white/20 text-gray-800 dark:text-white px-2 py-1 rounded-lg transition-colors">
+                            <Save size={12} />
+                          </button>
+                        ) : (
+                          <button onClick={() => { setEditingId(block.id); setEditingValue(block.content) }}
+                            className="text-[11px] text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/70 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors">
+                            <PencilLine  size={12}/>
+                          </button>
+                        )}
+                        <button onClick={() => removeRichBlock(block.id)}
+                          className="text-gray-300 dark:text-white/30 hover:text-red-400 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors">
+                          <X size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto">
+                      {editingId === block.id ? (
+                        <textarea
+                          value={editingValue}
+                          onChange={e => setEditingValue(e.target.value)}
+                          className="w-full p-4 font-mono text-xs bg-gray-50 dark:bg-[#1a1a1a] text-gray-800 dark:text-white/80 outline-none resize-none min-h-[80px]"
+                          autoFocus
+                        />
+                      ) : (
+                        <SyntaxHighlighter
+                          language={block.lang}
+                          style={oneDark}
+                          customStyle={{ margin: 0, padding: '12px 16px', background: '#1a1a1a', fontSize: '12px' }}
+                        >
+                          {block.content}
+                        </SyntaxHighlighter>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── Textarea ── */}
+        <div className={`px-4 ${hasPreviews ? 'pt-2 pb-3' : 'pt-3.5 pb-2'}`}>
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={value}
+            onChange={e => setValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={t('askAnything') || 'How can I help you today?'}
+            className="w-full resize-none bg-transparent outline-none text-[15px] text-gray-900 dark:text-white/90 placeholder-gray-400 dark:placeholder-white/30 leading-relaxed"
+            style={{ maxHeight: '200px', overflowY: 'auto' }}
           />
+        </div>
+
+        {/* ── Toolbar ── */}
+        <div className="flex items-center justify-between px-3 pb-3">
+          <div className="flex items-center gap-0.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              hidden
+              onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) addAttachment(file)
+                e.target.value = ''
+              }}
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              title="Attach file"
+              className="w-9 h-9 flex items-center justify-center rounded-xl text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/80 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
+            >
+              <Paperclip size={18} />
+            </button>
+            <button
+              title="Voice input"
+              className="w-9 h-9 flex items-center justify-center rounded-xl text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/80 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
+            >
+              <Mic size={18} />
+            </button>
+          </div>
+
           <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            aria-label="Attach file"
-            className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[#527A8A] dark:text-[#7A9EAD] hover:bg-[#EEF3F5] dark:hover:bg-[#1E2A30] transition-all text-[13px] font-medium"
+            onClick={handleSend}
+            disabled={!hasContent}
+            className={`w-8 h-8 flex items-center justify-center rounded-full transition-all duration-150 ${
+              hasContent
+                ? 'bg-gray-900 dark:bg-white text-white dark:text-[#1a1a1a] hover:bg-gray-700 dark:hover:bg-white/90'
+                : 'bg-gray-100 dark:bg-white/10 text-gray-300 dark:text-white/20 cursor-not-allowed'
+            }`}
           >
-            <Paperclip className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Voice input"
-            className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[#527A8A] dark:text-[#7A9EAD] hover:bg-[#EEF3F5] dark:hover:bg-[#1E2A30] transition-all text-[13px] font-medium"
-          >
-            <Mic className="w-4 h-4" />
+            <ArrowUp size={16} strokeWidth={2.5} />
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isGenerating ? (
-            <button
-              type="button"
-              onClick={onStop}
-              aria-label="Stop generating"
-              className="w-8 h-8 rounded-full flex items-center justify-center bg-[#17171C] dark:bg-[#F6F6F4] text-[#F6F6F4] dark:text-[#17171C] hover:opacity-80 transition-all shadow-sm"
-            >
-              <div className="w-3 h-3 rounded-sm bg-current" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={!canSend}
-              aria-label="Send message"
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
-                canSend
-                  ? 'bg-[#17171C] dark:bg-[#F6F6F4] text-[#F6F6F4] dark:text-[#17171C] hover:opacity-80 shadow-sm'
-                  : 'bg-[#EEF3F5] dark:bg-[#3A4A52] text-[#17171C] dark:text-[#17171C] cursor-not-allowed'
-              }`}
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
       </div>
     </div>
   )

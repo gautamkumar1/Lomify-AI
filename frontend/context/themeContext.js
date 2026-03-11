@@ -18,7 +18,7 @@ export default function ToggleThemeProvider({ children }) {
       if (stored && (stored === 'light' || stored === 'dark')) {
         return stored;
       }
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const prefersDark = window.matchMedia('(prefers-color-scheme: light)').matches;
       return prefersDark ? 'dark' : 'light';
     } catch (e) {
       return 'light';

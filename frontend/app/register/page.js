@@ -82,10 +82,9 @@ export default function LomexAISignUp() {
             full_name: formData.fullName,
             tenant_slug: tenant
           }).unwrap();
+      const { data } = res;
 
-      const data = await res.json();
-
-      if (!res.ok) {
+      if (!data) {
         throw new Error(data.message || "Registration failed");
       }
 

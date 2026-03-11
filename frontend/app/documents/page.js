@@ -42,8 +42,6 @@ export default function DocumentsPage() {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [])
 
-  // Poll when any doc is in progress (server PENDING/PROCESSING or local _uploading).
-  // Use previous render's data (prevDataRef) to decide polling; can't use `data` here (not yet initialized).
   const { data, isLoading, isError, refetch } = useGetDocumentsQuery(undefined, {
     pollingInterval: (() => {
       const prevData = prevDataRef.current
@@ -67,9 +65,9 @@ export default function DocumentsPage() {
   
     useEffect(() => {
     if (isError) {
-      errorFromAPI(error, 'FAILED_TO_LOAD_DOCUMENTS')
+      errorFromAPI('FAILED_TO_LOAD_DOCUMENTS')
     }
-  }, [isError, error])
+  }, [isError])
 
 
   const serverDocs = useMemo(() => (data?.documents ?? []).map(normalizeDoc), [data])
