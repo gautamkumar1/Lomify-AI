@@ -27,9 +27,9 @@ export default function AppShell({ children }) {
         />
 
         <main className="flex-1 overflow-auto scroll-smooth">
-          {/* <ProtectedRoute> */}
+          <ProtectedRoute>
           {children}
-          {/* </ProtectedRoute> */}
+          </ProtectedRoute>
         </main>
       </div>
     </div>

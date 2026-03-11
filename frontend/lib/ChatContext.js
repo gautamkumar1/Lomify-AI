@@ -344,7 +344,10 @@ export function ChatProvider({ children }) {
 
       patchSession(conversationId, { isStreaming: false })
     } catch (err) {
-      if (err.name === 'AbortError') return
+      if (err.name === 'AbortError') {
+        patchSession(conversationId, { isStreaming: false })
+        return
+      }
       setSessions((prev) => {
         if (!prev[conversationId]) return prev
         return {
@@ -426,6 +429,12 @@ export function ChatProvider({ children }) {
   }
 }, [activeChatId, sessions, patchSession])
 
+  const stopGeneration = useCallback(() => {
+    if (!activeChatId) return
+    const controller = streamControllers.current[activeChatId]
+    if (controller) controller.abort()
+  }, [activeChatId])
+
   const startNewChat = useCallback(() => setActiveChatId(null), [])
 
   const deleteChat = useCallback((id) => {
@@ -450,6 +459,7 @@ export function ChatProvider({ children }) {
       startNewChat,
       openChat,
       sendMessage,
+      stopGeneration,
       regenerateMessage,
       deleteChat,
     }}>

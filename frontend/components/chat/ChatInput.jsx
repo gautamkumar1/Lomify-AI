@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Paperclip, ArrowUp, X, FileText, Globe, Mic, Code2, PencilLine, Save } from 'lucide-react'
+import { Paperclip, ArrowUp, X, FileText, Globe, Mic, Code2, PencilLine, Save, Square } from 'lucide-react'
 
 import prettier from "prettier/standalone"
 import parserBabel from "prettier/plugins/babel.mjs"
@@ -14,11 +14,56 @@ import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism"
 
 const URL_RE = /^(https?:\/\/)[\w\-._~:/?#[\]@!$&'()*+,;=%]+$/i
 
+const CODE_SIGNALS = [
+  { re: /^\s*(import\s+[\w{},\s*]+\s+from\s+['"]|import\s*\()/m,          score: 15, label: 'esm-import'     },
+  { re: /^\s*(export\s+(default\s+)?(function|class|const|let|var))/m,     score: 15, label: 'esm-export'     },
+  { re: /^\s*(def |class )\w+.*:/m,                                         score: 15, label: 'python-def'     },
+  { re: /^\s*(public|private|protected)\s+(static\s+)?\w+[\s(<]/m,         score: 14, label: 'java-modifier'  },
+  { re: /^\s*#include\s*[<"]/m,                                             score: 15, label: 'c-include'      },
+  { re: /^\s*<\?php/m,                                                      score: 15, label: 'php-open'       },
+  { re: /^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\s+/im,         score: 12, label: 'sql'            },
+  { re: /^\s*(const|let|var)\s+\w+\s*=/m,                                  score: 10, label: 'js-decl'        },
+  { re: /^\s*(function\s+\w+|const\s+\w+\s*=\s*(async\s*)?\(.*\)\s*=>)/m, score: 10, label: 'js-fn'          },
+  { re: /^\s*(if|for|while|switch)\s*\(.*\)\s*\{/m,                        score:  9, label: 'control-flow'   },
+  { re: /\)\s*\{[\s\S]*\}/m,                                               score:  6, label: 'block-body'     },
+  { re: /^\s*\w+\s*\(.*\)\s*;/m,                                           score:  5, label: 'fn-call'        },
+  { re: /\/\/.+/,                                                            score:  4, label: 'line-comment'   },
+  { re: /\/\*[\s\S]*?\*\//,                                                  score:  5, label: 'block-comment'  },
+  { re: /#.+/,                                                               score:  3, label: 'hash-comment'   },
+  { re: /[;{}()\[\]]\s*\n/,                                                  score:  6, label: 'syntax-chars'  },
+  { re: /=>/,                                                                score:  5, label: 'arrow-fn'      },
+  { re: /\?\./,                                                              score:  4, label: 'optional-chain' },
+  { re: /\$\{.+\}/,                                                          score:  4, label: 'template-lit'  },
+  { re: /<[A-Z]\w+[\s/>]/,                                                   score:  8, label: 'jsx-component' },
+  { re: /<\/\w+>/,                                                            score:  6, label: 'closing-tag'   },
+  { re: /className=["'`{]/,                                                   score:  8, label: 'jsx-classname' },
+  { re: /\n {2,}\S/,                                                          score:  2, label: 'indentation'   },
+]
+
+const PROSE_SIGNALS = [
+  { re: /[.!?]\s+[A-Z]/,      score: -4, label: 'sentences'    }, 
+  { re: /\b(the|a|an)\b/i,    score: -2, label: 'articles'     }, 
+  { re: /[,—–]\s/,            score: -2, label: 'prose-punct'  }, 
+  { re: /\b(and|but|or)\b/i,  score: -2, label: 'conjunctions' },
+  { re: /\b(I|you|we|they)\b/,score: -3, label: 'pronouns'     }, 
+]
+
+const CODE_THRESHOLD = 12
+
 function detectType(text) {
   const trimmed = text.trim()
   if (URL_RE.test(trimmed)) return 'url'
-  if (trimmed.includes('\n')) return 'code'
-  return 'text'
+  const isMultiLine = trimmed.includes('\n')
+  if (!isMultiLine) return 'text'
+  let score = 0
+  for (const { re, score: s } of CODE_SIGNALS) {
+    if (re.test(trimmed)) score += s
+  }
+  for (const { re, score: s } of PROSE_SIGNALS) {
+    if (re.test(trimmed)) score += s   // s is negative
+  }
+
+  return score >= CODE_THRESHOLD ? 'code' : 'text'
 }
 
 function detectLang(code) {
@@ -28,7 +73,7 @@ function detectLang(code) {
   return "javascript"
 }
 
-export default function ChatInput({ onSend }) {
+export default function ChatInput({ onSend, isStreaming = false, onStop, isLoading = false }) {
   const { t } = useTranslation()
 
   const [value, setValue] = useState('')
@@ -195,13 +240,11 @@ export default function ChatInput({ onSend }) {
                   </div>
                 )}
 
-                {/* Code block */}
                 {block.type === 'code' && (
                   <div className="border border-gray-200 dark:border-white/10 rounded-2xl overflow-hidden">
                     <div className="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-white/5 border-b border-gray-200 dark:border-white/10">
                       <div className="flex items-center gap-2">
                         <Code2 className="w-3.5 h-3.5 text-gray-400 dark:text-white/30" />
-                        <span className="text-[11px] text-gray-400 dark:text-white/40 font-mono">{block.lang}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         {editingId === block.id ? (
@@ -298,15 +341,20 @@ export default function ChatInput({ onSend }) {
         </div>
 
           <button
-            onClick={handleSend}
-            disabled={!hasContent}
+            type="button"
+            onClick={isStreaming ? onStop : handleSend}
+            disabled={isStreaming || isLoading ? true : !hasContent}
+            title={isStreaming ? (t('stopGeneration') || 'Stop generating') : (t('send') || 'Send')}
+            aria-label={isStreaming ? (t('stopGeneration') || 'Stop generating') : (t('send') || 'Send')}
             className={`w-8 h-8 flex items-center justify-center rounded-full transition-all duration-150 ${
-              hasContent
+              isStreaming
+                ? 'bg-red-500 dark:bg-red-600 text-white hover:bg-red-600 dark:hover:bg-red-700'
+                : hasContent
                 ? 'bg-gray-900 dark:bg-white text-white dark:text-[#1a1a1a] hover:bg-gray-700 dark:hover:bg-white/90'
                 : 'bg-gray-100 dark:bg-white/10 text-gray-300 dark:text-white/20 cursor-not-allowed'
             }`}
           >
-            <ArrowUp size={16} strokeWidth={2.5} />
+            {isStreaming ? <Square size={16} fill="currentColor" /> : isLoading ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={16} strokeWidth={2.5} />}
           </button>
         </div>
 

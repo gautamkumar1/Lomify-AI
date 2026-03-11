@@ -1,24 +1,27 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Cookies from 'js-cookie'
 
 export default function GuestRoute({ children }) {
   const router = useRouter()
+  const redirectedRef = useRef(false)
   const [isChecking, setIsChecking] = useState(true)
   const accessToken = Cookies.get('access_token')
 
   useEffect(() => {
-    // If user is authenticated, redirect to chat
+    if (redirectedRef.current) {
+      return
+    }
     if (accessToken) {
+      redirectedRef.current = true
       router.push('/chat')
     } else {
       setIsChecking(false)
     }
   }, [accessToken, router])
 
-  // Show loading state while checking
   if (isChecking) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -29,13 +32,9 @@ export default function GuestRoute({ children }) {
       </div>
     )
   }
-
-  // If not authenticated, render children
   if (!accessToken) {
     return <>{children}</>
   }
-
-  // If authenticated, show nothing (redirect is happening)
   return null
 }
 

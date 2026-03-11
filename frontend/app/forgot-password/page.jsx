@@ -2,14 +2,22 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {LomexLogo } from "@/Icons/Icons";
+import GuestRoute from "@/components/auth/GuestRoute";
+import { ArrowLeft } from "lucide-react";
 
 export default function ForgotPassword() {
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [tenant, setTenant] = useState("default");
   return (
+    <GuestRoute>
     <div className="min-h-screen bg-white dark:bg-zinc-900 flex items-center justify-center">
       <div className="flex w-full items-center justify-center">
+        <ArrowLeft
+          className="absolute top-4 left-4 cursor-pointer text-gray-500 dark:text-zinc-400 hover:text-gray-700 dark:hover:text-zinc-300 transition-colors"
+          size={24}
+          onClick={() => window.history.back()}
+        />
         <div className="w-full max-w-md space-y-8 px-4">
           <div className="text-center">
             <div className="flex justify-center mb-6"><LomexLogo/></div>
@@ -31,8 +39,9 @@ export default function ForgotPassword() {
               </div>
 
               <div>
-                <label className="sr-only" htmlFor="email">{t('email_address')}</label>
-                <input
+  <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('email_address')}
+  </label>                <input
                   type="email"
                   id="email"
                   name="email"
@@ -58,5 +67,6 @@ export default function ForgotPassword() {
         </div>
       </div>
     </div>
+    </GuestRoute>
   );
 }

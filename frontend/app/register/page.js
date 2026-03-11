@@ -110,6 +110,9 @@ export default function LomexAISignUp() {
           <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
             <div className="space-y-4">
               <div>
+                  <label htmlFor="tenant" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('tenant') || "Tenant"}
+  </label>
                 <select
                   value={tenant}
                   onChange={(e) => setTenant(e.target.value)}
@@ -120,7 +123,9 @@ export default function LomexAISignUp() {
               </div>
 
               <div>
-                <label className="sr-only" htmlFor="fullName">{t('full_name')}</label>
+                 <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('full_name')}
+  </label>
                 <input
                   type="text"
                   id="fullName"
@@ -136,6 +141,9 @@ export default function LomexAISignUp() {
 
               {/* Email */}
               <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('email_address')}
+  </label>
                 <label className="sr-only" htmlFor="email">{t('email_address')}</label>
                 <input
                   type="email"
@@ -152,8 +160,9 @@ export default function LomexAISignUp() {
 
               {/* Password */}
               <div>
-                <label className="sr-only" htmlFor="password">{t('password')}</label>
-                <div className="relative">
+  <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('password')}
+  </label>                <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
                     id="password"
@@ -183,7 +192,9 @@ export default function LomexAISignUp() {
 
               {/* Confirm Password */}
               <div>
-                <label className="sr-only" htmlFor="confirmPassword">{t('cpassword')}</label>
+                    <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('cpassword')}
+  </label>
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? "text" : "password"}

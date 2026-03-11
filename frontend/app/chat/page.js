@@ -32,7 +32,7 @@ const MemoizedChatMessage = memo(ChatMessage, (prev, next) => {
 })
 
 export default function ChatPage() {
-  const { activeSession, sendMessage } = useChat()
+  const { activeSession, sendMessage, stopGeneration } = useChat()
   const { t } = useTranslation()
   const bottomRef = useRef(null)
   const messages = activeSession?.messages || []
@@ -103,7 +103,8 @@ export default function ChatPage() {
         <div className="mx-auto w-full mb-4 mx:2">
           <ChatInput
             onSend={sendMessage}
-            disabled={isStreaming || isLoading}
+            onStop={stopGeneration}
+            isStreaming={isStreaming}
           />
         </div>
       </div>

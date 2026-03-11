@@ -73,60 +73,66 @@ export default function LomexAILogin() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="mt-8 space-y-6">
             <div className="space-y-4">
-              <div>
-                <select
-                  value={tenant}
-                  onChange={(e) => setTenant(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100"
-                >
-                  <option value="lomex-ai">{t('default')}</option>
-                </select>
-              </div>
+            {/* Tenant select */}
+<div>
+  <label htmlFor="tenant" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('tenant') || "Tenant"}
+  </label>
+  <select
+    id="tenant"
+    value={tenant}
+    onChange={(e) => setTenant(e.target.value)}
+    className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100"
+  >
+    <option value="lomex-ai">{t('default')}</option>
+  </select>
+</div>
 
-              {/* Email */}
-              <div>
-                <label className="sr-only" htmlFor="email">{t('email_address')}</label>
-                <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  autoComplete="email"
-                  required
-                  placeholder={t('email_address')}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
-                />
-              </div>
+{/* Email */}
+<div>
+  <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('email_address')}
+  </label>
+  <input
+    type="email"
+    id="email"
+    name="email"
+    autoComplete="email"
+    required
+    placeholder={t('email_address')}
+    value={email}
+    onChange={(e) => setEmail(e.target.value)}
+    className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
+  />
+</div>
 
-              <div>
-                <label className="sr-only" htmlFor="password">{t('password')}</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    id="password"
-                    name="password"
-                    autoComplete="current-password"
-                    required
-                    placeholder={t('password')}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 pr-10 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
-                  />
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 dark:text-zinc-500 hover:text-gray-600 dark:hover:text-zinc-300 transition"
-                  >
-                    {showPassword ? (
-                      <HidePassword/>
-                    ) : (
-                     <ShowPassword/>
-                    )}
-                  </button>
-                </div>
-              </div>
+{/* Password */}
+<div>
+  <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
+    {t('password')}
+  </label>
+  <div className="relative">
+    <input
+      type={showPassword ? "text" : "password"}
+      id="password"
+      name="password"
+      autoComplete="current-password"
+      required
+      placeholder={t('password')}
+      value={password}
+      onChange={(e) => setPassword(e.target.value)}
+      className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 pr-10 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
+    />
+    <button
+      type="button"
+      tabIndex={-1}
+      onClick={() => setShowPassword(!showPassword)}
+      className="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 dark:text-zinc-500 hover:text-gray-600 dark:hover:text-zinc-300 transition"
+    >
+      {showPassword ? <HidePassword /> : <ShowPassword />}
+    </button>
+  </div>
+</div>
 
               {/* Forgot password */}
               <div className="text-right">
@@ -136,7 +142,6 @@ export default function LomexAILogin() {
               </div>
             </div>
 
-            {/* Submit */}
             <div>
               <button
                 disabled={isLoading}

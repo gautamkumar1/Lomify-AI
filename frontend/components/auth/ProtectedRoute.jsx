@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useGetMeQuery } from '@/lib/ApiSlice'
 import Cookies from 'js-cookie'
@@ -8,17 +8,18 @@ import { getAuthCookieOptions } from '@/lib/cookieOptions'
 
 export default function ProtectedRoute({ children }) {
   const router = useRouter()
+  const redirectedRef = useRef(false)
   const accessToken = Cookies.get('access_token')
-
-  // Check if user is authenticated
-  // baseQueryWithReauth will automatically handle token refresh on 401
   const { data: user, isLoading, isError, error } = useGetMeQuery(undefined, {
-    skip: !accessToken, // Skip query if no token
+    skip: !accessToken, 
   })
 
   useEffect(() => {
-    // If no access token, redirect to login
+    if (redirectedRef.current) {
+      return
+    }
     if (!accessToken) {
+      redirectedRef.current = true
       router.push('/login')
       return
     }
@@ -33,23 +34,23 @@ export default function ProtectedRoute({ children }) {
         Cookies.set('is_admin', 'false', getAuthCookieOptions())
       }
     }
-
-    // If query completed with error and no user data, redirect to login
-    // Note: baseQueryWithReauth will try to refresh token first on 401
-    // So we only redirect if refresh also failed or if it's a non-401 error
     if (!isLoading && !user && (isError || error)) {
       // Give a small delay to allow token refresh to complete
       const timer = setTimeout(() => {
         const stillNoToken = !Cookies.get('access_token')
         const stillNoUser = !user
         if (stillNoToken || (stillNoUser && error?.status !== 401)) {
-          router.push('/login')
+          if (!redirectedRef.current) {
+            redirectedRef.current = true
+            router.push('/login')
+          }
         }
       }, 1000)
 
       return () => clearTimeout(timer)
     }
   }, [accessToken, isLoading, isError, error, user, router])
+  // Show loading while redirecting or fetching
   if (!accessToken || isLoading || (!user && !isError)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -60,11 +61,11 @@ export default function ProtectedRoute({ children }) {
       </div>
     )
   }
+  
   if (user) {
     return <>{children}</>
   }
-
-  // If not authenticated, show nothing (redirect is happening)
+  
   return null
 }
 
