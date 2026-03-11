@@ -12,6 +12,7 @@ export default function RootLayout({ children }) {
       <head>
         <title>Lomex AI</title>
         <meta name="description" content="Lomex AI" />
+        <link rel="icon" type="image/svg+xml" href="/lomex-ai.svg" />
         <script
           dangerouslySetInnerHTML={{
             __html: `

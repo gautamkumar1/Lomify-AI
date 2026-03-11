@@ -217,8 +217,8 @@ useEffect(() => {
   if (message.role === 'user') {
     return (
       <div className="flex justify-end mb-6 px-2 md:px-0">
-        <div className="flex flex-col items-end gap-1">
-          <div className="max-w-[85%] md:max-w-[60%] bg-zinc-900 dark:bg-zinc-700 text-white rounded-2xl rounded-tr-sm px-4 py-3 text-[14px] leading-relaxed shadow-sm">
+        <div className="flex flex-col items-end gap-1 max-w-[85%] md:max-w-[60%]">
+          <div className="w-fit bg-zinc-900 dark:bg-zinc-700 text-white rounded-2xl rounded-tr-sm px-4 py-3 text-[14px] leading-relaxed shadow-sm">
             {message.content}
           </div>
           {message.timestamp && (
