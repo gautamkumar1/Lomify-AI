@@ -67,6 +67,27 @@ class ChatService:
         # Separate budget for injected RAG context (approximate tokens).
         self._rag_max_tokens: int = 1024
 
+    def _behavior_system_message(self) -> ChatMessage:
+        """Return a system message with conversation and length behavior rules."""
+        return ChatMessage(
+            role="system",
+            content=(
+                "Answer only the user's current (latest) question. Do not list, repeat, or restate any previous "
+                "questions or answers. Do not write 'Question 1:', 'Who is X?', or similar headers for past exchanges. "
+                "Your reply must be a single direct answer to the current question only. "
+                "Be concise. Use prior messages only for context when needed, never to re-answer them."
+            ),
+        )
+
+    def _language_system_message(self, response_language: str | None) -> ChatMessage | None:
+        """Return a system message instructing the model to respond in the given language, or None."""
+        if response_language == "sv":
+            return ChatMessage(
+                role="system",
+                content="You must respond only in Swedish (svenska). All your answers must be written in Swedish.",
+            )
+        return None
+
     async def send_message(
         self,
         *,
@@ -74,6 +95,7 @@ class ChatService:
         tenant_id: UUID,
         message: str,
         conversation_id: UUID | None = None,
+        response_language: str | None = None,
     ) -> ChatServiceResult:
         """Send a user message, get assistant reply, and persist both messages.
 
@@ -99,7 +121,12 @@ class ChatService:
         if self._rag_enabled:
             rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
 
-        combined_history: list[ChatMessage] = [*rag_messages, *history_messages]
+        behavior_message = self._behavior_system_message()
+        language_message = self._language_system_message(response_language)
+        system_parts: list[ChatMessage] = [behavior_message]
+        if language_message is not None:
+            system_parts.append(language_message)
+        combined_history = [*system_parts, *rag_messages, *history_messages]
 
         # Append the new user message to the history and persist it
         user_msg_row = MessageModel(
@@ -154,6 +181,7 @@ class ChatService:
         message: str,
         conversation_id: UUID | None = None,
         on_complete: Callable[[TokenUsage], Coroutine[None, None, None]] | None = None,
+        response_language: str | None = None,
     ) -> AsyncIterator[str]:
         """Stream an assistant reply token-by-token while ensuring DB persistence on success.
 
@@ -187,7 +215,12 @@ class ChatService:
         if self._rag_enabled:
             rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
 
-        combined_history: list[ChatMessage] = [*rag_messages, *history_messages]
+        behavior_message = self._behavior_system_message()
+        language_message = self._language_system_message(response_language)
+        system_parts: list[ChatMessage] = [behavior_message]
+        if language_message is not None:
+            system_parts.append(language_message)
+        combined_history = [*system_parts, *rag_messages, *history_messages]
 
         # Persist the new user message
         user_msg_row = MessageModel(
@@ -374,6 +407,7 @@ class ChatService:
                 query=query,
                 tenant_id=tenant_id,
                 top_k=self._rag_top_k,
+                min_similarity=None,  # RAG-first: always get top_k chunks; let model use only relevant context
             )
         except Exception as exc:
             logger.warning("RAG retrieval failed; proceeding without context: %s", exc)
@@ -384,7 +418,12 @@ class ChatService:
                 "RAG lookup returned no chunks",
                 extra={"tenant_id": str(tenant_id)},
             )
-            return []
+            # Signal to the model that no document context was found (RAG-first: avoid pretending general knowledge is from docs).
+            no_context_msg = (
+                "No relevant passages were found in the user's uploaded documents for this query. "
+                "You may answer from general knowledge if appropriate, or say you couldn't find that in their documents."
+            )
+            return [ChatMessage(role="system", content=no_context_msg)]
 
         # Apply a simple approximate token budget over chunk contents.
         used_chunks: list[str] = []
@@ -411,8 +450,10 @@ class ChatService:
             context_lines.append(f"[Chunk {idx}]\n{text.strip()}\n")
 
         system_content = (
-            "Use the following context to answer the user's question. "
-            "If the context is insufficient or not directly relevant, say so and answer based on your general knowledge.\n\n"
+            "The following context is from the user's uploaded documents. You are a RAG-based assistant: "
+            "if the context contains information relevant to the user's question, you MUST base your answer on it. "
+            "Do not say you don't have that information or suggest web search when the context below answers the question. "
+            "Answer concisely from the context. Only use general knowledge when the context is clearly irrelevant or insufficient; then say so briefly.\n\n"
             + "\n".join(context_lines)
         )
 

@@ -29,12 +29,19 @@ from app.orchestration.chat_service import ChatService, ChatServiceResult
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
+_ALLOWED_RESPONSE_LANGUAGES = {"en", "sv"}
+
+
 class ChatRequest(BaseModel):
     conversation_id: UUID | None = Field(
         default=None,
         description="Existing conversation ID; omit to start a new one",
     )
     message: str = Field(..., min_length=1, description="User message content")
+    language: str | None = Field(
+        default=None,
+        description="Response language code, e.g. 'en', 'sv'. If omitted, default is English.",
+    )
 
 
 class ChatResponse(BaseModel):
@@ -77,6 +84,7 @@ async def post_chat(
                 },
             ) from e
 
+    response_language = body.language if body.language in _ALLOWED_RESPONSE_LANGUAGES else None
     service = ChatService(session=session)
     try:
         result: ChatServiceResult = await service.send_message(
@@ -84,6 +92,7 @@ async def post_chat(
             tenant_id=current_user.tenant_id,
             message=body.message,
             conversation_id=body.conversation_id,
+            response_language=response_language,
         )
     except ValueError as e:
         raise HTTPException(
@@ -144,6 +153,7 @@ async def post_chat_stream(
                 },
             ) from e
 
+    response_language = body.language if body.language in _ALLOWED_RESPONSE_LANGUAGES else None
     service = ChatService(session=session)
     tenant_str = str(current_user.tenant_id)
 
@@ -165,6 +175,7 @@ async def post_chat_stream(
                 message=body.message,
                 conversation_id=body.conversation_id,
                 on_complete=on_complete,
+                response_language=response_language,
             ):
                 yield _sse_event({"delta": token})
         except ValueError as e:

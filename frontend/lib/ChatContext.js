@@ -5,6 +5,7 @@ import { createContext, useContext, useState, useCallback, useRef, useEffect } f
 import { useDispatch } from 'react-redux'
 import { apiSlice } from './ApiSlice'
 import Cookies from 'js-cookie'
+import i18n from './i18n'
 import { showError, errorFromAPI } from './toast'
 
 const API_BASE =
@@ -268,7 +269,7 @@ export function ChatProvider({ children }) {
 
       try {
         const result = await dispatch(
-          apiSlice.endpoints.postChat.initiate({ message: trimmed })
+          apiSlice.endpoints.postChat.initiate({ message: trimmed, language: i18n.language })
         )
         if (result.error) throw new Error(result.error.data?.detail || 'Chat request failed')
 
@@ -329,7 +330,7 @@ export function ChatProvider({ children }) {
       const res = await fetch(`${API_BASE}/chat/stream`, {
         method:  'POST',
         headers: getAuthHeaders(),
-        body:    JSON.stringify({ conversation_id: conversationId, message: trimmed }),
+        body:    JSON.stringify({ conversation_id: conversationId, message: trimmed, language: i18n.language }),
         signal:  controller.signal,
       })
       if (!res.ok) throw new Error(`Stream failed (${res.status})`)
@@ -393,7 +394,7 @@ export function ChatProvider({ children }) {
     const res = await fetch(`${API_BASE}/chat/stream`, {
       method:  'POST',
       headers: getAuthHeaders(),
-      body:    JSON.stringify({ conversation_id: conversationId, message: userMsg.content }),
+      body:    JSON.stringify({ conversation_id: conversationId, message: userMsg.content, language: i18n.language }),
       signal:  controller.signal,
     })
     if (!res.ok) throw new Error(`Stream failed (${res.status})`)

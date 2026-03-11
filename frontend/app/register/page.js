@@ -76,19 +76,19 @@ export default function LomexAISignUp() {
 
     try {
 
-      const res = await registerUser({
+      const data = await registerUser({
             email: formData.email,
             password: formData.password,
             full_name: formData.fullName,
             tenant_slug: tenant
           }).unwrap();
-      const { data } = res;
 
       if (!data) {
-        throw new Error(data.message || "Registration failed");
+        throw new Error("Registration failed");
       }
 
       showSuccess('REGISTER_SUCCESS');
+      window.location.href = "/login";
     } catch (err) {
       errorFromAPI(err, 'REGISTER_FAILED');
     } 
