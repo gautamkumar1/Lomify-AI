@@ -4,9 +4,7 @@ import { getAuthCookieOptions, getRefreshCookieOptions } from "./cookieOptions";
 
 const baseQuery = fetchBaseQuery({
   baseUrl:
-    `${process.env.NEXT_PUBLIC_API_URL}/api/v1` ||
-    "http://116.202.210.102:5030/api/v1",
-
+    `${process.env.NEXT_PUBLIC_API_URL}/api/v1`,
   prepareHeaders: (headers) => {
     const token = Cookies.get("access_token");
 
@@ -19,28 +17,20 @@ const baseQuery = fetchBaseQuery({
     return headers;
   },
 });
-
-// Track if a refresh is in progress to prevent multiple simultaneous refresh attempts
 let isRefreshing = false;
 let refreshPromise = null;
-
-// Base query with automatic token refresh
 const baseQueryWithReauth = async (args, api, extraOptions) => {
   let result = await baseQuery(args, api, extraOptions);
 
-  // If we get a 401 Unauthorized, try to refresh the token
   if (result?.error?.status === 401) {
     const refreshToken = Cookies.get("refresh_token");
 
     if (refreshToken) {
-      // If already refreshing, wait for that to complete
       if (isRefreshing && refreshPromise) {
         try {
           await refreshPromise;
-          // Retry the original query with new token
           result = await baseQuery(args, api, extraOptions);
         } catch {
-          // Refresh failed, return original error
           return result;
         }
       } else {

@@ -4,13 +4,14 @@
 import { useState } from 'react'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
+import ProtectedRoute from '../auth/ProtectedRoute'
 
 export default function AppShell({ children }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
-    <div className="flex h-screen bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
+    <div className="flex h-screen bg-zinc-50 dark:bg-[#22222A] overflow-hidden">
       <Sidebar
         collapsed={collapsed}
         onToggle={() => setCollapsed(c => !c)}
@@ -26,7 +27,9 @@ export default function AppShell({ children }) {
         />
 
         <main className="flex-1 overflow-auto scroll-smooth">
+          {/* <ProtectedRoute> */}
           {children}
+          {/* </ProtectedRoute> */}
         </main>
       </div>
     </div>

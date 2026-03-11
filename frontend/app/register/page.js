@@ -6,15 +6,14 @@ import { useRegisterUserMutation } from "@/lib/ApiSlice";
 import { useTranslation } from "react-i18next";
 import { HidePassword, LomexLogo, ShowPassword } from "@/Icons/Icons";
 import GuestRoute from "@/components/auth/GuestRoute";
+import { showError, showSuccess, errorFromAPI } from "@/lib/toast";
 
 export default function LomexAISignUp() {
   const {t} = useTranslation();
-  const [registerUser, { isLoading, isError, error }] = useRegisterUserMutation();
+  const [registerUser, { isLoading }] = useRegisterUserMutation();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [tenant, setTenant] = useState("default");
-  const [formError, setFormError] = useState("");
-  const [success, setSuccess] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [formData, setFormData] = useState({
     fullName: "",
@@ -25,56 +24,53 @@ export default function LomexAISignUp() {
 
   const validateForm = () => {
     if (!formData.fullName.trim()) {
-      return t('full_name_required') || "Full name is required";
+      return 'FULL_NAME_REQUIRED';
     }
 
     if (formData.fullName.length < 3) {
-      return t('full_name_min_length') || "Full name must be at least 3 characters";
+      return 'FULL_NAME_MIN_LENGTH';
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!emailRegex.test(formData.email)) {
-      return t('valid_email_required') || "Enter a valid email address";
+      return 'VALID_EMAIL_REQUIRED';
     }
 
     if (formData.password.length < 8) {
-      return t('password_min_length') || "Password must be at least 8 characters";
+      return 'PASSWORD_MIN_LENGTH';
     }
 
     if (!/[A-Z]/.test(formData.password)) {
-      return t('password_uppercase_required') || "Password must contain at least one uppercase letter";
+      return 'PASSWORD_UPPERCASE_REQUIRED';
     }
 
     if (!/[0-9]/.test(formData.password)) {
-      return t('password_number_required') || "Password must contain at least one number";
+      return 'PASSWORD_NUMBER_REQUIRED';
     }
 
     if (formData.password !== formData.confirmPassword) {
-      return t('passwords_no_match') || "Passwords do not match";
+      return 'PASSWORDS_NO_MATCH';
     }
 
     return null;
   };
 
   const handleChange = (e) => {
-    setFormError("");
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setFormError("");
-    setSuccess("");
     const validationError = validateForm();
 
     if (validationError) {
-      setFormError(validationError);
+      showError(validationError);
       return;
     }
 
     if (!acceptedTerms) {
-      setFormError(t('accept_terms_required') || "You must accept the Terms of Service");
+      showError('ACCEPT_TERMS_REQUIRED');
       return;
     }
 
@@ -90,12 +86,12 @@ export default function LomexAISignUp() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.message || t('register_failed') || "Registration failed");
+        throw new Error(data.message || "Registration failed");
       }
 
-      setSuccess(t('account_created_success') || "Account created successfully!");
+      showSuccess('REGISTER_SUCCESS');
     } catch (err) {
-      setFormError(err.message);
+      errorFromAPI(err, 'REGISTER_FAILED');
     } 
   };
 
@@ -244,11 +240,6 @@ export default function LomexAISignUp() {
               </button>
             </div>
 
-            {isError && (
-              <p className="text-red-500 dark:text-red-400 text-sm">
-                {error?.data?.message || t('register_failed') || "Register failed"}
-              </p>
-            )}
             <p className="text-center text-sm text-gray-500 dark:text-zinc-400">
               {t('already_account')}?{" "}
               <a href="/login" className="underline text-gray-800 dark:text-zinc-300 hover:text-black dark:hover:text-white transition">

@@ -50,8 +50,6 @@ export default function ProtectedRoute({ children }) {
       return () => clearTimeout(timer)
     }
   }, [accessToken, isLoading, isError, error, user, router])
-
-  // Show loading state while checking authentication
   if (!accessToken || isLoading || (!user && !isError)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -62,8 +60,6 @@ export default function ProtectedRoute({ children }) {
       </div>
     )
   }
-
-  // If authenticated, render children
   if (user) {
     return <>{children}</>
   }

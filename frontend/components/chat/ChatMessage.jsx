@@ -47,7 +47,6 @@ export default function ChatMessage({ message, isStreaming, isAwaitingFirstToken
     )
   }
 
-  // ── Assistant bubble ───────────────────────────────────────────────────────
   return (
     <div className="flex justify-start mb-4 px-2 md:px-0">
       <div className="max-w-[92%] md:max-w-[78%] bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-2xl rounded-tl-sm px-4 md:px-5 py-4 shadow-sm">
@@ -128,8 +127,6 @@ export default function ChatMessage({ message, isStreaming, isAwaitingFirstToken
             )}
           </div>
         )}
-
-        {/* Action buttons — hidden while this message is streaming */}
         {!isStreaming && (
           <div className="flex items-center gap-2 mt-3">
             <button

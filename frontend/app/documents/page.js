@@ -7,7 +7,9 @@ import DocumentTable from '@/components/documents/DocumentTable'
 import DocumentUpload from '@/components/documents/DocumentUpload'
 import { useUploadDocumentMutation, useGetDocumentsQuery, useDeleteDocumentMutation } from '@/lib/ApiSlice'
 import { Upload, Search, Loader2 } from 'lucide-react'
-import ProtectedRoute from '@/components/auth/ProtectedRoute'
+import { showError, showSuccess, errorFromAPI } from '@/lib/toast'
+import { getToastMessage } from '@/lib/toastMessages'
+import i18n from '@/lib/i18n'
 
 const POLL_INTERVAL_MS = 3000
 function normalizeDoc(doc) {
@@ -62,6 +64,13 @@ export default function DocumentsPage() {
     refetchOnFocus: true,
   })
   prevDataRef.current = data
+  
+    useEffect(() => {
+    if (isError) {
+      errorFromAPI(error, 'FAILED_TO_LOAD_DOCUMENTS')
+    }
+  }, [isError, error])
+
 
   const serverDocs = useMemo(() => (data?.documents ?? []).map(normalizeDoc), [data])
   const serverIds = new Set(serverDocs.map((d) => d.id))
@@ -101,14 +110,13 @@ export default function DocumentsPage() {
         if (result.error) throw new Error(result.error.data?.detail || 'Upload failed')
 
         setLocalDocs((prev) => prev.filter((d) => d.id !== tempId))
+        const successMsg = getToastMessage('UPLOAD_SUCCESS', i18n.language)
+        showSuccess('UPLOAD_SUCCESS', `${file.name} ${successMsg}`)
         refetch()
       } catch (err) {
-        setLocalDocs((prev) =>
-          prev.map((d) => d.id === tempId
-            ? { ...d, status: 'FAILED', _uploading: false, _error: err.message }
-            : d
-          )
-        )
+        setLocalDocs((prev) => prev.filter((d) => d.id !== tempId))
+        const errorMsg = err.message || getToastMessage('UPLOAD_FAILED', i18n.language)
+        showError('UPLOAD_FAILED', `${file.name}: ${errorMsg}`)
       }
     }))
   }
@@ -131,7 +139,6 @@ export default function DocumentsPage() {
   }
 
   return (
-    <ProtectedRoute>
       <AppShell>
         <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
 
@@ -200,18 +207,8 @@ export default function DocumentsPage() {
             </div>
           )}
 
-          {/* ── Error ── */}
-          {isError && !isLoading && (
-            <div className="text-center py-10">
-              <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">Failed to load documents</p>
-              <button type="button" onClick={refetch} className="text-[12px] text-zinc-400 dark:text-zinc-500 underline hover:text-zinc-600 dark:hover:text-zinc-300">
-                Try again
-              </button>
-            </div>
-          )}
-
           {/* ── Table ── */}
-          {(!isLoading || localDocs.length > 0) && !isError && (
+          {(!isLoading || localDocs.length > 0) && (
             <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
               <DocumentTable documents={filtered} onDelete={handleDelete} />
             </div>
@@ -219,6 +216,5 @@ export default function DocumentsPage() {
 
         </div>
       </AppShell>
-    </ProtectedRoute>
   )
 }

@@ -11,6 +11,7 @@ const EnglishTranslation = {
    create_account : "Create account",
    creating_account : "Creating account",
    already_account : "Already have an account",
+   no_account : "Don't have an account",
    sign_in : "Sign In",
    signing_in : "Signing In",
    welcome_back: "Welcome back",
@@ -146,6 +147,7 @@ const EnglishTranslation = {
     forgot_pass : "Forgot Password",
     reset_password_description : "Enter your email address to recieve a reset link on your email and regain access to your account.",
     logout: 'Logout',
+    themeDescription : "Switch between light and dark mode"
 }
 
 export default EnglishTranslation;

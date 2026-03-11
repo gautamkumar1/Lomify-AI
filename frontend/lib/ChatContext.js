@@ -5,6 +5,7 @@ import { createContext, useContext, useState, useCallback, useRef, useEffect } f
 import { useDispatch } from 'react-redux'
 import { apiSlice } from './ApiSlice'
 import Cookies from 'js-cookie'
+import { showError, errorFromAPI } from './toast'
 
 const API_BASE =
   `${process.env.NEXT_PUBLIC_API_URL}/api/v1` ||
@@ -223,8 +224,9 @@ export function ChatProvider({ children }) {
     } catch (err) {
       patchSession(conversationId, {
         isLoading: false,
-        error:     err.message || 'Failed to load conversation.',
+        error:     null,
       })
+      errorFromAPI(err, 'FAILED_TO_LOAD_CONVERSATION')
     }
   }, [dispatch, patchSession])
 
@@ -291,7 +293,8 @@ export function ChatProvider({ children }) {
         setActiveChatId(realId)
         pushRecentId(realId)
       } catch (err) {
-        patchSession(tempId, { isLoading: false, error: err.message || 'Something went wrong.' })
+        patchSession(tempId, { isLoading: false, error: null })
+        errorFromAPI(err, 'CHAT_REQUEST_FAILED')
       }
       return
     }
@@ -349,10 +352,11 @@ export function ChatProvider({ children }) {
             ...prev[conversationId],
             messages:    prev[conversationId].messages.filter((m) => m.id !== placeholderId),
             isStreaming: false,
-            error:       err.message || 'Stream failed. Please try again.',
+            error:       null,
           },
         }
       })
+      errorFromAPI(err, 'STREAM_FAILED')
     } finally {
       delete streamControllers.current[conversationId]
     }
@@ -413,8 +417,9 @@ export function ChatProvider({ children }) {
     if (err.name === 'AbortError') return
     patchSession(conversationId, {
       isStreaming: false,
-      error: err.message || 'Regeneration failed.',
+      error: null,
     })
+    errorFromAPI(err, 'REGENERATION_FAILED')
   } finally {
     delete streamControllers.current[conversationId]
   }
@@ -430,9 +435,6 @@ export function ChatProvider({ children }) {
     removeRecentId(id)
   }, [])
 
-  const clearError = useCallback((id) => {
-    patchSession(id ?? activeChatId, { error: null })
-  }, [activeChatId, patchSession])
 
   const allSessions = Object.values(sessions)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -449,7 +451,6 @@ export function ChatProvider({ children }) {
       sendMessage,
       regenerateMessage,
       deleteChat,
-      clearError,
     }}>
       {children}
     </ChatContext.Provider>

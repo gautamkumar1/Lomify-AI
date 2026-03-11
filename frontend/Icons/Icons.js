@@ -58,23 +58,29 @@ export const UploadIcon = () => {
   )
 }
 
-export const LomexAILogo = ({width='24' , height='24' , className = "shrink-0"}) => {
+export const LomexAILogo = ({width='24', height='24', className = "shrink-0"}) => {
   return (
-              <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width={width} height={height}
-            viewBox="0 0 24 24"
-            fill="none"
-            className={className}
-          >
-            <rect width='24' height='24' rx="5" fill="#09090B" />
-            <path
-              d="M6 7V17H15"
-              stroke="white"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={width}
+      height={height}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+    >
+      <rect
+        width='24'
+        height='24'
+        rx="5"
+        className="fill-[#09090B] dark:fill-white"
+      />
+      <path
+        d="M6 7V17H15"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-white dark:stroke-[#09090B]"
+      />
+    </svg>
   )
 }

@@ -1,14 +1,14 @@
 'use client'
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'next/navigation'
 import AppShell from '@/components/layout/AppShell'
 import { useChat } from '@/lib/ChatContext'
-import ProtectedRoute from '@/components/auth/ProtectedRoute'
 import { useGetChatHistoryQuery } from '@/lib/ApiSlice'
 import {
   MessageSquare, Plus, Search, X, Trash2, Loader2,
 } from 'lucide-react'
+import { errorFromAPI } from '@/lib/toast'
 
 function timeAgo(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime()
@@ -132,9 +132,15 @@ export default function ChatHistoryPage() {
   const { activeChatId, openChat, deleteChat, startNewChat } = useChat()
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const { data, isLoading, isError, refetch } = useGetChatHistoryQuery()
+  const { data, isLoading, isError, error, refetch } = useGetChatHistoryQuery()
 
   const allSessions = useMemo(() => normalizeHistory(data), [data])
+
+  useEffect(() => {
+    if (isError) {
+      errorFromAPI(error, 'FAILED_TO_LOAD_HISTORY')
+    }
+  }, [isError, error])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -152,11 +158,8 @@ export default function ChatHistoryPage() {
   const handleNew  = ()   => { startNewChat(); router.push('/chat') }
 
   return (
-    <ProtectedRoute>
       <AppShell>
         <div className="max-w-2xl mx-auto px-4 md:px-8 py-7 md:py-10">
-
-          {/* ── Header ── */}
           <div className="flex items-start justify-between mb-7 gap-4">
             <div>
               <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
@@ -217,22 +220,8 @@ export default function ChatHistoryPage() {
             </div>
           )}
 
-          {/* ── Error ── */}
-          {isError && !isLoading && (
-            <div className="text-center py-20">
-              <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">Failed to load history</p>
-              <button
-                type="button"
-                onClick={refetch}
-                className="text-[12px] text-zinc-400 dark:text-zinc-500 underline hover:text-zinc-600 dark:hover:text-zinc-300"
-              >
-                Try again
-              </button>
-            </div>
-          )}
-
           {/* ── Empty ── */}
-          {!isLoading && !isError && filtered.length === 0 && (
+          {!isLoading && filtered.length === 0 && (
             <div className="text-center py-20">
               <div className="w-12 h-12 bg-zinc-100 dark:bg-zinc-800 rounded-xl flex items-center justify-center mx-auto mb-3">
                 <MessageSquare className="w-5 h-5 text-zinc-300 dark:text-zinc-600" strokeWidth={1.5} />
@@ -247,7 +236,7 @@ export default function ChatHistoryPage() {
           )}
 
           {/* ── Grouped list ── */}
-          {!isLoading && !isError && grouped.length > 0 && (
+          {!isLoading && grouped.length > 0 && (
             <div className="space-y-7">
               {grouped.map(([label, sessions]) => (
                 <div key={label}>
@@ -272,6 +261,5 @@ export default function ChatHistoryPage() {
 
         </div>
       </AppShell>
-    </ProtectedRoute>
   )
 }

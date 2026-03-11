@@ -10,7 +10,6 @@ const defaultThemeContext = {
 export const ThemeContext = createContext(defaultThemeContext);
 
 export default function ToggleThemeProvider({ children }) {
-  // Initialize theme from localStorage or system preference
   const getInitialTheme = () => {
     if (typeof window === 'undefined') return 'light';
     
@@ -19,7 +18,6 @@ export default function ToggleThemeProvider({ children }) {
       if (stored && (stored === 'light' || stored === 'dark')) {
         return stored;
       }
-      // Check system preference
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       return prefersDark ? 'dark' : 'light';
     } catch (e) {

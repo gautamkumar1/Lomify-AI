@@ -4,28 +4,27 @@ import { useLoginUserMutation } from "@/lib/ApiSlice";
 import { useTranslation } from "react-i18next";
 import Cookies from "js-cookie";
 import { getAuthCookieOptions, getRefreshCookieOptions } from "@/lib/cookieOptions";
-import { HidePassword, LomexLogo, ShowPassword } from "@/Icons/Icons";
+import { HidePassword, LomexAILogo, ShowPassword } from "@/Icons/Icons";
 import GuestRoute from "@/components/auth/GuestRoute";
+import { showError, showSuccess, errorFromAPI } from "@/lib/toast";
 
 export default function LomexAILogin() {
   const { t } = useTranslation();
-  const [loginUser, { isLoading, isError, error }] = useLoginUserMutation();
+  const [loginUser, { isLoading }] = useLoginUserMutation();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [tenant, setTenant] = useState("default");
-  const [formError, setFormError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setFormError("");
     if (!email.trim()) {
-      setFormError(t('email_required') || "Email is required");
+      showError('EMAIL_REQUIRED');
       return;
     }
 
     if (!password.trim()) {
-      setFormError(t('password_required') || "Password is required");
+      showError('PASSWORD_REQUIRED');
       return;
     }
 
@@ -45,10 +44,11 @@ export default function LomexAILogin() {
         Cookies.set("is_admin", data.admin ? "true" : "false", getAuthCookieOptions());
       }
       
+      showSuccess('LOGIN_SUCCESS');
       window.location.href = "/chat";
     } catch (err) {
       console.error("Login failed:", err);
-      setFormError(err?.data?.message || t('login_failed') || "Login failed");
+      errorFromAPI(err, 'LOGIN_FAILED');
     }
   };
 
@@ -59,11 +59,16 @@ export default function LomexAILogin() {
         <div className="w-full max-w-md space-y-8 px-4">
 
           {/* Logo + Heading */}
-          <div className="text-center">
-            <div className="flex justify-center mb-6"><LomexLogo/></div>
-            <h2 className="mt-6 text-3xl font-bold text-black dark:text-white">{t('welcome_back')}</h2>
-            <p className="text-gray-500 dark:text-zinc-400 mt-2 text-sm">{t('please_Sign_in')}</p>
-          </div>
+            <div className="text-center">
+              <div className="flex justify-center mb-6"><div className="flex items-center gap-2.5 min-w-0">
+                <LomexAILogo />
+                <span className="font-bold text-xl tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                  LomexAI
+                </span>
+              </div></div>
+              <h2 className="mt-6 text-3xl font-bold text-black dark:text-white">{t('welcome_back')}</h2>
+              <p className="text-gray-500 dark:text-zinc-400 mt-2 text-sm">{t('please_Sign_in')}</p>
+            </div>
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="mt-8 space-y-6">
@@ -130,15 +135,6 @@ export default function LomexAILogin() {
                 </a>
               </div>
             </div>
-            {formError && (
-              <p className="text-red-500 text-sm">{formError}</p>
-            )}
-
-            {isError && (
-              <p className="text-red-500 text-sm">
-                {error?.data?.message || t('login_failed') || "Login failed"}
-              </p>
-            )}
 
             {/* Submit */}
             <div>
@@ -150,6 +146,12 @@ export default function LomexAILogin() {
                 {isLoading ? t('signing_in') + "..." : t('sign_in')}
               </button>
             </div>
+            <p className="text-center text-sm text-gray-500 dark:text-zinc-400">
+              {t('no_account') || "Don't have an account?"}{" "}
+              <a href="/register" className="underline text-gray-800 dark:text-zinc-300 hover:text-black dark:hover:text-white transition">
+                {t('create_account')}
+              </a>
+            </p>
           </form>
 
         </div>

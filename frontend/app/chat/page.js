@@ -9,6 +9,7 @@ import ChatInput from '@/components/chat/ChatInput'
 import { useChat } from '@/lib/ChatContext'
 import { LomexAILogo } from '@/Icons/Icons'
 import { Loader2 } from 'lucide-react'
+import { errorFromAPI } from '@/lib/toast'
 
 function NewChatWelcome({ title, subtitle }) {
   return (
@@ -48,23 +49,18 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'instant' })
   }, [isStreaming, lastContent])
 
+  useEffect(() => {
+    if (error && messages.length === 0) {
+      errorFromAPI({ message: error }, 'FAILED_TO_LOAD_CONVERSATION')
+    }
+  }, [error, messages.length])
+
   if (isLoading && messages.length === 0) {
     return (
       <AppShell>
         <div className="flex flex-col h-full items-center justify-center gap-3 text-zinc-400 dark:text-zinc-500">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span className="text-[13px]">Loading conversation…</span>
-        </div>
-      </AppShell>
-    )
-  }
-
-  if (error && messages.length === 0) {
-    return (
-      <AppShell>
-        <div className="flex flex-col h-full items-center justify-center gap-2 text-zinc-400 dark:text-zinc-500">
-          <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-400">Failed to load conversation</p>
-          <p className="text-[12px]">{error}</p>
         </div>
       </AppShell>
     )
@@ -104,7 +100,7 @@ export default function ChatPage() {
             </div>
           )}
         </div>
-        <div className="mx-auto w-full">
+        <div className="mx-auto w-full mb-4 mx:2">
           <ChatInput
             onSend={sendMessage}
             disabled={isStreaming || isLoading}

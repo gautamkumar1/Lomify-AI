@@ -10,7 +10,7 @@ export default function TopBar({ sidebarCollapsed, onSidebarToggle, onMobileMenu
       flex items-center justify-between
       px-4 md:px-5 h-12
       border-b border-zinc-200/70 dark:border-zinc-800/70
-      bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm
+      bg-[#F6F6F4] dark:bg-[#17171C] backdrop-blur-sm
       flex-shrink-0 z-10
     ">
       <div className="flex items-center gap-2">

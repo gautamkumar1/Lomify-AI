@@ -11,6 +11,7 @@ const SwedenTranslation = {
   create_account: "Skapa konto",
   creating_account: "Skapar konto",
   already_account: "Har du redan ett konto",
+  no_account: "Har du inget konto",
   sign_in: "Logga in",
   signing_in: "Loggar in",
   welcome_back: "Välkommen tillbaka",
@@ -142,6 +143,7 @@ const SwedenTranslation = {
     register_failed: "Registrering misslyckades",
     no_documents_found: "Inga dokument hittades.",
     logout: "Logga ut",
+    themeDescription : "Växla mellan ljust och mörkt läge"
 }
 
 export default SwedenTranslation;
