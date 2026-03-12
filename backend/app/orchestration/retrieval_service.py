@@ -15,9 +15,6 @@ from app.llm.errors import AzureOpenAIError
 logger = logging.getLogger(__name__)
 
 DEFAULT_TOP_K = 5
-# Minimum cosine similarity (0–1) for a chunk to be returned; below this, chunk is excluded.
-# Kept low (0.3) so RAG finds document content for short or specific queries (e.g. "Who is X").
-DEFAULT_MIN_SIMILARITY = 0.3
 
 
 @dataclass
@@ -48,12 +45,10 @@ class RetrievalService:
         query: str,
         tenant_id: UUID,
         top_k: int = DEFAULT_TOP_K,
-        min_similarity: float | None = DEFAULT_MIN_SIMILARITY,
     ) -> list[RetrievedChunk]:
         """
         Generate query embedding, run cosine similarity search in pgvector, filter by tenant_id.
-        Returns up to top_k chunks with similarity_score >= min_similarity; logs similarity scores.
-        Uses ivfflat index (vector_cosine_ops). If min_similarity is None, no threshold is applied.
+        Returns top_k chunks; logs similarity scores. Uses ivfflat index (vector_cosine_ops).
         """
         if not query or not query.strip():
             return []
@@ -104,20 +99,6 @@ class RetrievalService:
                     "similarity_score": round(chunk.similarity_score, 4),
                 },
             )
-        if min_similarity is not None:
-            before_count = len(out)
-            out = [c for c in out if c.similarity_score >= min_similarity]
-            if before_count > 0 and len(out) < before_count:
-                logger.debug(
-                    "Retrieval filtered by min_similarity",
-                    extra={
-                        "tenant_id": str(tenant_id),
-                        "min_similarity": min_similarity,
-                        "before": before_count,
-                        "after": len(out),
-                    },
-                )
-
         if out:
             logger.info(
                 "Retrieval completed",

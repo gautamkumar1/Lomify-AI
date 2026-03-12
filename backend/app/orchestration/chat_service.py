@@ -407,7 +407,6 @@ class ChatService:
                 query=query,
                 tenant_id=tenant_id,
                 top_k=self._rag_top_k,
-                min_similarity=None,  # RAG-first: always get top_k chunks; let model use only relevant context
             )
         except Exception as exc:
             logger.warning("RAG retrieval failed; proceeding without context: %s", exc)

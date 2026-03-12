@@ -21,6 +21,7 @@ app = Celery(
         "workers.tasks.document_pipeline_task",
         "workers.tasks.transcription_task",
         "workers.tasks.summarization_task",
+        "workers.tasks.audit_retention_task",
     ],
 )
 

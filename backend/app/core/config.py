@@ -86,6 +86,55 @@ class Settings(BaseSettings):
         description="Monthly token budget per tenant (prompt + completion); 0 = no limit",
     )
 
+    # Audit: retention (compliance)
+    audit_retention_days: int = Field(
+        default=365,
+        ge=0,
+        le=365 * 10,
+        description="Delete audit logs older than this many days (retention policy); 0 = keep forever (no deletion)",
+    )
+
+    # Error monitoring & tracing (compliance)
+    sentry_dsn: str | None = Field(
+        default=None,
+        description="Sentry DSN for error monitoring; if empty, Sentry is disabled",
+    )
+    sentry_environment: str = Field(
+        default="development",
+        description="Sentry environment (e.g. development, staging, production)",
+    )
+    sentry_traces_sample_rate: float = Field(
+        default=0.1,
+        ge=0.0,
+        le=1.0,
+        description="Fraction of transactions sent to Sentry for performance (0 = off, 1 = all)",
+    )
+    otel_enabled: bool = Field(
+        default=False,
+        description="Enable OpenTelemetry tracing (set True when OTEL_EXPORTER_OTLP_ENDPOINT or similar is set)",
+    )
+    otel_service_name: str = Field(
+        default="lomex-api",
+        description="OpenTelemetry service name",
+    )
+
+    # Rate limiting & brute-force protection (compliance: access control)
+    rate_limit_api_requests_per_minute: int = Field(
+        default=100,
+        ge=0,
+        description="Global API rate limit: max requests per minute per IP; 0 = disabled",
+    )
+    rate_limit_login_attempts: int = Field(
+        default=5,
+        ge=1,
+        description="Login brute-force: max attempts per window per IP",
+    )
+    rate_limit_login_window_seconds: int = Field(
+        default=900,
+        ge=60,
+        description="Login rate limit window in seconds (default 15 min)",
+    )
+
     @property
     def is_production(self) -> bool:
         return self.node_env.lower() == "production"

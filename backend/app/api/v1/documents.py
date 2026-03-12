@@ -5,13 +5,14 @@ import logging
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field, conint
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
+from app.domain.audit import AuditEvent, audit_log
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_chunk_model import DocumentChunkModel
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
@@ -63,11 +64,18 @@ class DocumentSearchResponse(BaseModel):
     results: list[DocumentSearchResultItem]
 
 
+def _client_info(request: Request) -> tuple[str | None, str | None]:
+    ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    return ip, user_agent
+
+
 @router.post(
     "/upload",
     response_model=DocumentUploadResponse,
 )
 async def upload_document(
+    request: Request,
     file: Annotated[UploadFile, File(..., description="Document file to ingest")],
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
@@ -111,6 +119,19 @@ async def upload_document(
     logger.info(
         "Document upload enqueued",
         extra={"document_id": str(doc.id), "tenant_id": str(current_user.tenant_id)},
+    )
+    ip, user_agent = _client_info(request)
+    audit_log(
+        AuditEvent(
+            action="document_upload",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+            resource_type="document",
+            resource_id=str(doc.id),
+            ip=ip,
+            user_agent=user_agent,
+        )
     )
     return DocumentUploadResponse(document_id=doc.id, status=DocumentStatus.PENDING.value)
 
@@ -173,11 +194,13 @@ async def list_documents(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_document(
+    request: Request,
     document_id: UUID,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete a document and its chunks. Only documents belonging to the current tenant can be deleted."""
+    ip, user_agent = _client_info(request)
     await set_request_tenant_id(session, current_user.tenant_id)
     result = await session.execute(
         select(DocumentModel).where(
@@ -187,11 +210,36 @@ async def delete_document(
     )
     doc = result.scalars().first()
     if not doc:
+        audit_log(
+            AuditEvent(
+                action="document_delete",
+                outcome="failure",
+                actor_id=current_user.id,
+                tenant_id=current_user.tenant_id,
+                resource_type="document",
+                resource_id=str(document_id),
+                details="document_not_found",
+                ip=ip,
+                user_agent=user_agent,
+            )
+        )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "document_not_found", "message": "Document not found"},
         )
     await session.delete(doc)
+    audit_log(
+        AuditEvent(
+            action="document_delete",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+            resource_type="document",
+            resource_id=str(document_id),
+            ip=ip,
+            user_agent=user_agent,
+        )
+    )
     logger.info(
         "Document deleted",
         extra={"document_id": str(document_id), "tenant_id": str(current_user.tenant_id)},

@@ -3,6 +3,7 @@ venv/
 .venv/
 env/
 .envrc
+.env-docker
 
 # Environment files (do NOT commit real secrets)
 .env

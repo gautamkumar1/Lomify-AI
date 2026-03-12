@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.models import (  # noqa: F401 — register with Base.metadata
+    AuditLogModel,
     ConversationModel,
     DocumentChunkModel,
     DocumentModel,

@@ -35,7 +35,7 @@ services:
     ports:
       - "5030:5000"
     env_file:
-      - .env
+      - .env-docker
     # environment:
     #   DATABASE_URL: postgresql+asyncpg://lomexai:lomex123@postgres:5432/lomex_ai
     #   REDIS_HOST: redis
@@ -55,7 +55,7 @@ services:
     container_name: lomex_ai_celery
     restart: unless-stopped
     env_file:
-      - .env
+      - .env-docker
     # environment:
     #   DATABASE_URL: postgresql+asyncpg://lomexai:lomex123@postgres:5432/lomex_ai
     #   REDIS_HOST: redis

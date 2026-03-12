@@ -97,7 +97,17 @@ async def get_tenant_for_user(
     return tenant
 
 
+async def get_current_superuser(
+    current_user: Annotated[User, Depends(get_current_user_required)],
+) -> User:
+    """Require authenticated user with is_superuser=True (e.g. for admin/audit APIs)."""
+    if not current_user.is_superuser:
+        raise UnauthorizedError(detail="Superuser access required")
+    return current_user
+
+
 # Type aliases for route injection
 CurrentUser = Annotated[User, Depends(get_current_user_required)]
 CurrentUserOptional = Annotated[User | None, Depends(get_current_user_optional)]
 CurrentTenant = Annotated[Tenant, Depends(get_tenant_for_user)]
+CurrentSuperuser = Annotated[User, Depends(get_current_superuser)]

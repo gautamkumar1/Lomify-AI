@@ -1,8 +1,20 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.api.router import api_router
 from app.core.config import get_settings
+from app.core.logging_config import configure_structlog_for_api
+from app.core.sentry_config import init_sentry
+from app.core.otel_config import instrument_fastapi_app
 from app.lifespan import lifespan
+from app.middleware.request_id import RequestIDMiddleware
+from app.middleware.rate_limit import RateLimitMiddleware
+
+# Error monitoring: init Sentry when SENTRY_DSN is set (unhandled exceptions + 5xx)
+init_sentry()
+
+# Structured logging: JSON logs with request_id/context for tracing
+configure_structlog_for_api()
 
 app = FastAPI(
     title="Lomex AI Operator",
@@ -19,8 +31,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Request ID: X-Request-ID header + structlog context so logs are traceable per request
+app.add_middleware(RequestIDMiddleware)
+# Global API rate limit per IP (e.g. 100 req/min); exempts /health, /docs, etc.
+app.add_middleware(RateLimitMiddleware)
 
 app.include_router(api_router, prefix="/api")
+
+# OpenTelemetry: per-request trace when OTEL_ENABLED=true
+instrument_fastapi_app(app)
 
 
 @app.get("/")
