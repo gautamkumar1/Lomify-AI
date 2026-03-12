@@ -11,7 +11,7 @@ class ToastService {
    * Get current language from i18n
    */
   getCurrentLanguage() {
-    return i18n.language || 'en';
+    return i18n.language || 'sv';
   }
 
   /**

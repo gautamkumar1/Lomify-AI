@@ -77,7 +77,7 @@ export default function RegisterForm({ onSwitchToLogin }) {
     >
       <motion.div variants={fadeUp} className="lx-field">
         <label className="lx-label" htmlFor="tenant">
-          {t("tenant") || "Workspace"}
+          {t("workspace")}
         </label>
         <select
           id="tenant"
@@ -85,7 +85,7 @@ export default function RegisterForm({ onSwitchToLogin }) {
           onChange={(e) => setTenant(e.target.value)}
           className="lx-input"
         >
-          <option value="lomex-ai">{t("default") || "Default"}</option>
+          <option value="lomex-ai">{t("default")}</option>
         </select>
       </motion.div>
 
@@ -209,7 +209,7 @@ export default function RegisterForm({ onSwitchToLogin }) {
       </motion.button>
 
       <motion.p variants={fadeUp} className="lx-register">
-        {t("already_account") || "Already have an account?"}{" "}
+        {t("already_account")}{" "}
         {onSwitchToLogin ? (
           <button
             type="button"

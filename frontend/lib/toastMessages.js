@@ -102,13 +102,13 @@ export const TOAST_MESSAGES = {
   },
 };
 
-// Helper function to get toast message based on current language
-export const getToastMessage = (key, language = 'en') => {
+// Helper function to get toast message based on current language (default: Swedish)
+export const getToastMessage = (key, language = 'sv') => {
   const message = TOAST_MESSAGES[key];
   if (!message) {
     console.warn(`Toast message key "${key}" not found`);
     return key;
   }
-  return message[language] || message.en || key;
+  return message[language] || message.sv || message.en || key;
 };
 

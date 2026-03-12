@@ -59,7 +59,7 @@ export default function LoginForm({ onSwitchToRegister }) {
       animate="visible"
     >
       <motion.div variants={fadeUp} className="lx-field">
-        <label className="lx-label">{t("tenant") || "Workspace"}</label>
+        <label className="lx-label">{t("workspace")}</label>
         <select
           value={tenant}
           onChange={(e) => setTenant(e.target.value)}
@@ -67,13 +67,13 @@ export default function LoginForm({ onSwitchToRegister }) {
           onBlur={() => setFocused(null)}
           className={`lx-input${focused === "tenant" ? " lx-focused" : ""}`}
         >
-          <option value="lomex-ai">{t("default") || "Default"}</option>
+          <option value="lomex-ai">{t("default")}</option>
         </select>
         <div className={`lx-bar${focused === "tenant" ? " lx-bar-on" : ""}`} />
       </motion.div>
 
       <motion.div variants={fadeUp} className="lx-field">
-        <label className="lx-label">{t("email_address") || "Email address"}</label>
+        <label className="lx-label">{t("email_address")}</label>
         <input
           type="email"
           autoComplete="email"
@@ -89,7 +89,7 @@ export default function LoginForm({ onSwitchToRegister }) {
       </motion.div>
 
       <motion.div variants={fadeUp} className="lx-field">
-        <label className="lx-label">{t("password") || "Password"}</label>
+        <label className="lx-label">{t("password")}</label>
         <div className="lx-pw-wrap">
           <input
             type={showPassword ? "text" : "password"}
@@ -116,7 +116,7 @@ export default function LoginForm({ onSwitchToRegister }) {
 
       <motion.div variants={fadeUp} className="lx-forgot-row">
         <a href="/forgot-password" className="lx-forgot">
-          {t("forgot_password") || "Forgot password"}?
+          {t("forgot_password")}
         </a>
       </motion.div>
 
@@ -127,26 +127,26 @@ export default function LoginForm({ onSwitchToRegister }) {
         className="lx-submit"
       >
         {isLoading
-          ? (t("signing_in") || "Signing in") + "…"
+          ? t("signing_in") + "…"
           : (
               <>
-                {t("sign_in") || "Sign in"} <span className="lx-arrow">→</span>
+                {t("sign_in")} <span className="lx-arrow">→</span>
               </>
             )}
       </motion.button>
 
       <motion.p variants={fadeUp} className="lx-register">
-        {t("no_account") || "Don't have an account?"}{" "}
+        {t("no_account")}{" "}
         {onSwitchToRegister ? (
           <button
             type="button"
             onClick={onSwitchToRegister}
             className="lx-register-btn"
           >
-            {t("create_account") || "Create one"}
+            {t("create_one")}
           </button>
         ) : (
-          <a href="/auth?tab=register">{t("create_account") || "Create one"}</a>
+          <a href="/auth?tab=register">{t("create_one")}</a>
         )}
       </motion.p>
     </motion.form>

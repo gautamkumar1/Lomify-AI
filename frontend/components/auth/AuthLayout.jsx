@@ -3,6 +3,7 @@
 import { useContext, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Sun, Moon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import { ThemeContext } from "@/context/themeContext";
 import { LomexAILogo } from "@/Icons/Icons";
@@ -156,13 +157,13 @@ function ParticleField({ isDark = false }) {
   );
 }
 
-const TICKER_ITEMS = [
-  "Advanced AI ·",
-  "Enterprise Ready ·",
-  "Multi-tenant ·",
-  "Secure by Default ·",
-  "SOC2 Certified ·",
-  "Always On ·",
+const TICKER_KEYS = [
+  "ticker_1",
+  "ticker_2",
+  "ticker_3",
+  "ticker_4",
+  "ticker_5",
+  "ticker_6",
 ];
 
 const stagger = {
@@ -314,6 +315,30 @@ const AUTH_LAYOUT_STYLES = `
   }
   .lx-theme-btn:hover { color: var(--lx-text); background: var(--lx-border); }
   .lx-theme-btn.lx-theme-active { color: var(--lx-text); }
+
+  .lx-lang-toggle {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 8px;
+    padding-left: 8px;
+    border-left: 1px solid var(--lx-border);
+  }
+  .lx-lang-btn {
+    background: none;
+    border: none;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--lx-text-muted);
+    border-radius: 4px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .lx-lang-btn:hover { color: var(--lx-text); background: var(--lx-border); }
+  .lx-lang-btn.lx-lang-active { color: var(--lx-text); }
 
   .lx-body { display: flex; align-items: stretch; position: relative; }
 
@@ -645,8 +670,12 @@ export default function AuthLayout({
   const theme = themeContext?.theme ?? 'light';
   const setTheme = themeContext?.setTheme ?? (() => {});
   const isDark = theme === 'dark';
+  const { t, i18n: i18nInstance } = useTranslation();
+  const currentLng = (i18nInstance?.language || 'sv').slice(0, 2);
+  const setLanguage = (lng) => i18nInstance?.changeLanguage(lng);
 
-  const tickerDuped = [...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS];
+  const tickerItems = TICKER_KEYS.map((key) => t(key));
+  const tickerDuped = [...tickerItems, ...tickerItems, ...tickerItems, ...tickerItems];
 
   return (
     <>
@@ -681,6 +710,26 @@ export default function AuthLayout({
                 <Moon className="w-4 h-4" strokeWidth={1.8} />
               </button>
             </div>
+            <div className="lx-lang-toggle" role="group" aria-label="Language">
+              <button
+                type="button"
+                onClick={() => setLanguage('sv')}
+                className={`lx-lang-btn ${currentLng === 'sv' ? 'lx-lang-active' : ''}`}
+                aria-label="Svenska"
+                aria-pressed={currentLng === 'sv'}
+              >
+                SV
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`lx-lang-btn ${currentLng === 'en' ? 'lx-lang-active' : ''}`}
+                aria-label="English"
+                aria-pressed={currentLng === 'en'}
+              >
+                EN
+              </button>
+            </div>
             <span>{navLabel}&nbsp;&nbsp;</span>
             {onSwitchAuthMode ? (
               <button
@@ -707,25 +756,25 @@ export default function AuthLayout({
               initial="hidden"
               animate="visible"
             >
-              <motion.p variants={fadeUp} className="lx-eyebrow">001 — Platform</motion.p>
+              <motion.p variants={fadeUp} className="lx-eyebrow">{t("auth_eyebrow")}</motion.p>
               <motion.h1 variants={fadeUp} className="lx-headline">
-                Intelligence,<br /><i>at your scale.</i>
+                {t("auth_headline")}<br /><i>{t("auth_headline_italic")}</i>
               </motion.h1>
               <motion.p variants={fadeUp} className="lx-body-text">
-                LomexAI unifies enterprise language models, team workflows, and access controls into one cohesive platform.
+                {t("auth_body")}
               </motion.p>
               <motion.div variants={fadeUp} className="lx-stats">
                 <div>
                   <span className="lx-stat-val">99.9%</span>
-                  <span className="lx-stat-key">Uptime</span>
+                  <span className="lx-stat-key">{t("uptime")}</span>
                 </div>
                 <div>
                   <span className="lx-stat-val">∞</span>
-                  <span className="lx-stat-key">Context</span>
+                  <span className="lx-stat-key">{t("context")}</span>
                 </div>
                 <div>
                   <span className="lx-stat-val">SOC2</span>
-                  <span className="lx-stat-key">Certified</span>
+                  <span className="lx-stat-key">{t("certified")}</span>
                 </div>
               </motion.div>
             </motion.div>

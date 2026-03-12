@@ -6,18 +6,18 @@ import { initReactI18next } from 'react-i18next';
 i18n
   .use(initReactI18next)
   .init({
-    lng: 'en', // Default language
-    fallbackLng: 'en',
+    lng: 'sv', // Default language (Swedish first)
+    fallbackLng: 'sv',
     interpolation: {
       escapeValue: false,
     },
     resources: {
+      sv: {
+        translation: SwedenTranslation,
+      },
       en: {
         translation: EnglishTranslation,
       },
-      sv : {
-        translation : SwedenTranslation,
-      }
     },
   });
 

@@ -58,23 +58,47 @@ export const UploadIcon = () => {
   )
 }
 
-export const LomexAILogo = ({ size = 28, dark = false }) => (
-  <svg width={size} height={size} viewBox="0 0 28 28" fill="none">
-    <rect width="28" height="28" rx="6" fill={dark ? "#2a2a2a" : "#111"} />
-    <path
-      d="M9 8 L9 20 L19 20"
-      stroke={dark ? "#e5e5e5" : "white"}
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+export const LomexAILogo = ({ size = 28, className = "shrink-0" }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 32 32"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+  >
+    {/* Dark background tile */}
+    <rect width="32" height="32" rx="7" fill="#0E0E0E" />
+
+    {/* Outer geometric shape — truncated octagon (rotated square with cut corners) */}
+    <polygon
+      points="10,6 22,6 26,10 26,22 22,26 10,26 6,22 6,10"
+      fill="none"
+      stroke="white"
+      strokeWidth="1.6"
+      opacity="0.9"
     />
-    <path
-      d="M17 8 L21 8 L21 12"
-      stroke={dark ? "#a3a3a3" : "#E5E5E5"}
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      opacity={dark ? 0.7 : 0.5}
+
+    {/* Inner rotated square — creates a diamond void tension */}
+    <polygon
+      points="16,10 21,15.5 16,21 11,15.5"
+      fill="none"
+      stroke="white"
+      strokeWidth="1.4"
+      opacity="0.45"
     />
+
+    {/* Single accent line — bisects vertically, breaks symmetry */}
+    <line
+      x1="16" y1="6"
+      x2="16" y2="11"
+      stroke="white"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      opacity="0.9"
+    />
+
+    {/* Filled accent dot — anchors the center */}
+    <circle cx="16" cy="15.5" r="1.8" fill="white" opacity="0.85" />
   </svg>
 );

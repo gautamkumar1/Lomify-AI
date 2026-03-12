@@ -64,27 +64,27 @@ function AuthPageContent() {
 
   return (
     <AuthLayout
-      formTag={isLogin ? "Secure access" : "Get started"}
+      formTag={isLogin ? t("form_tag_secure") : t("form_tag_get_started")}
       formTitle={
         isLogin
-          ? (t("welcome_back") || "Welcome back.")
-          : (t("create_an_account") || "Create an account")
+          ? t("welcome_back")
+          : t("create_an_account")
       }
       formSubtitle={
         isLogin
-          ? (t("please_Sign_in") || "Sign in to continue to your workspace.")
-          : (t("sign_up_heading") || "Sign up to get started.")
+          ? t("sign_in_continue")
+          : t("sign_up_heading")
       }
       navLabel={
         isLogin
-          ? (t("no_account") || "No account?")
-          : (t("already_account") || "Already have an account?")
+          ? t("no_account")
+          : t("already_account")
       }
       navHref={isLogin ? "/auth?tab=register" : "/auth"}
       navLinkText={
         isLogin
-          ? (t("create_account") || "Sign up")
-          : (t("sign_in") || "Sign in")
+          ? t("sign_up")
+          : t("sign_in")
       }
       onSwitchAuthMode={() =>
         setTab(isLogin ? TAB_REGISTER : TAB_LOGIN)

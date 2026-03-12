@@ -428,7 +428,7 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                             <div className="w-7 h-7 rounded-lg bg-white/5 border border-white/7 flex items-center justify-center shrink-0 text-zinc-600">
                               <DocumentIcon />
                             </div>
-                            <span className="font-mono text-[12.5px] text-zinc-200 truncate max-w-[130px] md:max-w-[200px]">
+                            <span className="font-mono text-[12.5px] text-black dark:text-zinc-200 truncate max-w-[130px] md:max-w-[200px]">
                               {doc.name}
                             </span>
                           </div>
