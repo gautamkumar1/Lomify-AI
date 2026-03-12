@@ -67,38 +67,47 @@ export const LomexAILogo = ({ size = 28, className = "shrink-0" }) => (
     xmlns="http://www.w3.org/2000/svg"
     className={className}
   >
-    {/* Dark background tile */}
-    <rect width="32" height="32" rx="7" fill="#0E0E0E" />
+    <defs>
+      <style>{`
+        .lomex-bg { fill: #0E0E0E; }
+        .lomex-stroke { stroke: white; }
+        .lomex-fill { fill: white; }
 
-    {/* Outer geometric shape — truncated octagon (rotated square with cut corners) */}
+        @media (prefers-color-scheme: dark) {
+          .lomex-bg { fill: white; }
+          .lomex-stroke { stroke: #0E0E0E; }
+          .lomex-fill { fill: #0E0E0E; }
+        }
+
+        [data-theme="dark"] .lomex-bg { fill: white; }
+        [data-theme="dark"] .lomex-stroke { stroke: #0E0E0E; }
+        [data-theme="dark"] .lomex-fill { fill: #0E0E0E; }
+      `}</style>
+    </defs>
+
+    <rect width="32" height="32" rx="7" className="lomex-bg" />
     <polygon
       points="10,6 22,6 26,10 26,22 22,26 10,26 6,22 6,10"
       fill="none"
-      stroke="white"
+      className="lomex-stroke"
       strokeWidth="1.6"
       opacity="0.9"
     />
-
-    {/* Inner rotated square — creates a diamond void tension */}
     <polygon
       points="16,10 21,15.5 16,21 11,15.5"
       fill="none"
-      stroke="white"
+      className="lomex-stroke"
       strokeWidth="1.4"
       opacity="0.45"
     />
-
-    {/* Single accent line — bisects vertically, breaks symmetry */}
     <line
       x1="16" y1="6"
       x2="16" y2="11"
-      stroke="white"
+      className="lomex-stroke"
       strokeWidth="2.2"
       strokeLinecap="round"
       opacity="0.9"
     />
-
-    {/* Filled accent dot — anchors the center */}
-    <circle cx="16" cy="15.5" r="1.8" fill="white" opacity="0.85" />
+    <circle cx="16" cy="15.5" r="1.8" className="lomex-fill" opacity="0.85" />
   </svg>
 );
