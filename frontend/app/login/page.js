@@ -1,12 +1,15 @@
 'use client';
+
 import { useState } from "react";
 import { useLoginUserMutation } from "@/lib/ApiSlice";
 import { useTranslation } from "react-i18next";
 import Cookies from "js-cookie";
 import { getAuthCookieOptions, getRefreshCookieOptions } from "@/lib/cookieOptions";
-import { HidePassword, LomexAILogo, ShowPassword } from "@/Icons/Icons";
+import { HidePassword, ShowPassword } from "@/Icons/Icons";
 import GuestRoute from "@/components/auth/GuestRoute";
+import AuthLayout, { stagger, fadeUp } from "@/components/auth/AuthLayout";
 import { showError, showSuccess, errorFromAPI } from "@/lib/toast";
+import { motion } from "framer-motion";
 
 export default function LomexAILogin() {
   const { t } = useTranslation();
@@ -14,154 +17,118 @@ export default function LomexAILogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [tenant, setTenant] = useState("default");
+  const [tenant, setTenant] = useState("lomex-ai");
+  const [focused, setFocused] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email.trim()) {
-      showError('EMAIL_REQUIRED');
-      return;
-    }
-
-    if (!password.trim()) {
-      showError('PASSWORD_REQUIRED');
-      return;
-    }
-
+    if (!email.trim()) { showError('EMAIL_REQUIRED'); return; }
+    if (!password.trim()) { showError('PASSWORD_REQUIRED'); return; }
     try {
-      const data = await loginUser({
-        email,
-        password,
-        tenant_slug: tenant,
-      }).unwrap();
-
-      console.log("Login success:", data);
+      const data = await loginUser({ email, password, tenant_slug: tenant }).unwrap();
       Cookies.set("access_token", data.access_token, getAuthCookieOptions());
       Cookies.set("refresh_token", data.refresh_token, getRefreshCookieOptions());
-
-      // Store admin status if provided
       if (data.admin !== undefined) {
         Cookies.set("is_admin", data.admin ? "true" : "false", getAuthCookieOptions());
       }
-      
       showSuccess('LOGIN_SUCCESS');
       window.location.href = "/chat";
     } catch (err) {
-      console.error("Login failed:", err);
       errorFromAPI(err, 'LOGIN_FAILED');
     }
   };
 
   return (
     <GuestRoute>
-      <div className="min-h-screen bg-white dark:bg-zinc-900 flex items-center justify-center">
-      <div className="flex w-full items-center justify-center">
-        <div className="w-full max-w-md space-y-8 px-4">
+      <AuthLayout
+        formTag="Secure access"
+        formTitle={t('welcome_back') || "Welcome back."}
+        formSubtitle={t('please_Sign_in') || "Sign in to continue to your workspace."}
+        navLabel={t('no_account') || "No account?"}
+        navHref="/register"
+        navLinkText={t('create_account') || "Sign up"}
+      >
+        <motion.form onSubmit={handleSubmit} variants={stagger}>
+          <motion.div variants={fadeUp} className="lx-field">
+            <label className="lx-label">{t('tenant') || "Workspace"}</label>
+            <select
+              value={tenant}
+              onChange={e => setTenant(e.target.value)}
+              onFocus={() => setFocused('tenant')}
+              onBlur={() => setFocused(null)}
+              className={`lx-input${focused === 'tenant' ? ' lx-focused' : ''}`}
+            >
+              <option value="lomex-ai">{t('default') || "Default"}</option>
+            </select>
+            <div className={`lx-bar${focused === 'tenant' ? ' lx-bar-on' : ''}`} />
+          </motion.div>
 
-          {/* Logo + Heading */}
-            <div className="text-center">
-              <div className="flex justify-center mb-6"><div className="flex items-center gap-2.5 min-w-0">
-                <LomexAILogo />
-                <span className="font-bold text-xl tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-                  LomexAI
-                </span>
-              </div></div>
-              <h2 className="mt-6 text-3xl font-bold text-black dark:text-white">{t('welcome_back')}</h2>
-              <p className="text-gray-500 dark:text-zinc-400 mt-2 text-sm">{t('please_Sign_in')}</p>
-            </div>
+          <motion.div variants={fadeUp} className="lx-field">
+            <label className="lx-label">{t('email_address') || "Email address"}</label>
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              placeholder="you@company.com"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              onFocus={() => setFocused('email')}
+              onBlur={() => setFocused(null)}
+              className={`lx-input${focused === 'email' ? ' lx-focused' : ''}`}
+            />
+            <div className={`lx-bar${focused === 'email' ? ' lx-bar-on' : ''}`} />
+          </motion.div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="mt-8 space-y-6">
-            <div className="space-y-4">
-            {/* Tenant select */}
-<div>
-  <label htmlFor="tenant" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
-    {t('tenant') || "Tenant"}
-  </label>
-  <select
-    id="tenant"
-    value={tenant}
-    onChange={(e) => setTenant(e.target.value)}
-    className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100"
-  >
-    <option value="lomex-ai">{t('default')}</option>
-  </select>
-</div>
-
-{/* Email */}
-<div>
-  <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
-    {t('email_address')}
-  </label>
-  <input
-    type="email"
-    id="email"
-    name="email"
-    autoComplete="email"
-    required
-    placeholder={t('email_address')}
-    value={email}
-    onChange={(e) => setEmail(e.target.value)}
-    className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
-  />
-</div>
-
-{/* Password */}
-<div>
-  <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
-    {t('password')}
-  </label>
-  <div className="relative">
-    <input
-      type={showPassword ? "text" : "password"}
-      id="password"
-      name="password"
-      autoComplete="current-password"
-      required
-      placeholder={t('password')}
-      value={password}
-      onChange={(e) => setPassword(e.target.value)}
-      className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 pr-10 text-sm text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500 shadow-sm outline-none transition focus:border-gray-400 dark:focus:border-zinc-600 focus:ring-2 focus:ring-gray-200 dark:focus:ring-zinc-700"
-    />
-    <button
-      type="button"
-      tabIndex={-1}
-      onClick={() => setShowPassword(!showPassword)}
-      className="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 dark:text-zinc-500 hover:text-gray-600 dark:hover:text-zinc-300 transition"
-    >
-      {showPassword ? <HidePassword /> : <ShowPassword />}
-    </button>
-  </div>
-</div>
-
-              {/* Forgot password */}
-              <div className="text-right">
-                <a href="/forgot-password" className="text-sm underline text-gray-700 dark:text-zinc-400 hover:text-black dark:hover:text-white transition">
-                  {t('forgot_password')}?
-                </a>
-              </div>
-            </div>
-
-            <div>
+          <motion.div variants={fadeUp} className="lx-field">
+            <label className="lx-label">{t('password') || "Password"}</label>
+            <div className="lx-pw-wrap">
+              <input
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                placeholder="••••••••••"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                onFocus={() => setFocused('password')}
+                onBlur={() => setFocused(null)}
+                className={`lx-input${focused === 'password' ? ' lx-focused' : ''}`}
+              />
               <button
-                disabled={isLoading}
-                type="submit"
-                className="w-full rounded-md bg-black dark:bg-white px-4 py-2 text-sm font-medium text-white dark:text-black transition hover:bg-gray-900 dark:hover:bg-gray-200 active:bg-gray-800 dark:active:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 dark:focus:ring-zinc-500"
+                type="button"
+                tabIndex={-1}
+                onClick={() => setShowPassword(v => !v)}
+                className="lx-pw-btn"
               >
-                {isLoading ? t('signing_in') + "..." : t('sign_in')}
+                {showPassword ? <HidePassword /> : <ShowPassword />}
               </button>
             </div>
-            <p className="text-center text-sm text-gray-500 dark:text-zinc-400">
-              {t('no_account') || "Don't have an account?"}{" "}
-              <a href="/register" className="underline text-gray-800 dark:text-zinc-300 hover:text-black dark:hover:text-white transition">
-                {t('create_account')}
-              </a>
-            </p>
-          </form>
+            <div className={`lx-bar${focused === 'password' ? ' lx-bar-on' : ''}`} />
+          </motion.div>
 
-        </div>
-      </div>
-    </div>
+          <motion.div variants={fadeUp} className="lx-forgot-row">
+            <a href="/forgot-password" className="lx-forgot">
+              {t('forgot_password') || "Forgot password"}?
+            </a>
+          </motion.div>
+
+          <motion.button
+            variants={fadeUp}
+            type="submit"
+            disabled={isLoading}
+            className="lx-submit"
+          >
+            {isLoading
+              ? (t('signing_in') || "Signing in") + "…"
+              : <>{t('sign_in') || "Sign in"} <span className="lx-arrow">→</span></>
+            }
+          </motion.button>
+
+          <motion.p variants={fadeUp} className="lx-register">
+            {t('no_account') || "Don't have an account?"}{" "}
+            <a href="/register">{t('create_account') || "Create one"}</a>
+          </motion.p>
+        </motion.form>
+      </AuthLayout>
     </GuestRoute>
   );
 }

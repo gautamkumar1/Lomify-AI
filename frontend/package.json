@@ -3,13 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 5003 -H 116.202.210.102",
+    "dev": "next dev -p 5003",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
   },
   "dependencies": {
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.5.0",
     "@reduxjs/toolkit": "^2.11.2",
+    "framer-motion": "^12.35.2",
     "i18next": "^25.8.14",
     "js-cookie": "^3.0.5",
     "lucide-react": "^0.576.0",
@@ -23,7 +26,8 @@
     "react-markdown": "^10.1.0",
     "react-redux": "^9.2.0",
     "react-syntax-highlighter": "^16.1.1",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "three": "^0.183.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.1",
