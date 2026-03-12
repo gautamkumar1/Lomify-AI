@@ -1,80 +1,60 @@
 'use client'
-// components/documents/DocumentTable.jsx
-
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DocumentIcon } from '@/Icons/Icons'
 import {
   Trash2, ChevronsUpDown, ChevronUp, ChevronDown,
-  CheckSquare, Square, FileText, Upload, AlertTriangle,
-  X, Check,
+  CheckSquare, Square, FileText, Upload, X,
+  ChevronLeft, ChevronRight, AlertTriangle, Filter,
 } from 'lucide-react'
 
-// ─────────────────────────────────────────────
-// Status config
-// ─────────────────────────────────────────────
+const PAGE_SIZE = 8
 const STATUS_CONFIG = {
   READY: {
-    pill:    'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
-    row:     '',
-    dot:     'bg-emerald-500',
+    pill: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20',
+    dot:  'bg-emerald-400',
   },
   PENDING: {
-    pill:    'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
-    row:     'bg-amber-50/30 dark:bg-amber-900/10',
-    dot:     'bg-amber-400',
+    pill: 'bg-amber-500/10 text-amber-400 border border-amber-500/20',
+    dot:  'bg-amber-400',
   },
   PROCESSING: {
-    pill:    'bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400',
-    row:     'bg-sky-50/30 dark:bg-sky-900/10',
-    dot:     'bg-sky-500',
+    pill: 'bg-sky-500/10 text-sky-400 border border-sky-500/20',
+    dot:  'bg-sky-400',
   },
   FAILED: {
-    pill:    'bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-400',
-    row:     'bg-red-50/20 dark:bg-red-900/10',
-    dot:     'bg-red-500',
+    pill: 'bg-red-500/10 text-red-400 border border-red-500/20',
+    dot:  'bg-red-400',
   },
 }
 
-// ─────────────────────────────────────────────
-// StatusBadge
-// ─────────────────────────────────────────────
+const STATUS_FILTERS = ['ALL', 'READY', 'PROCESSING', 'PENDING', 'FAILED']
 function StatusBadge({ status }) {
-  const cfg          = STATUS_CONFIG[status]
-  const isProcessing = status === 'PROCESSING'
-  const isPending    = status === 'PENDING'
-  const isSpinning   = isProcessing || isPending
+  const cfg        = STATUS_CONFIG[status]
+  const isSpinning = status === 'PROCESSING' || status === 'PENDING'
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <span className={`
-        inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full
-        text-[10.5px] font-semibold capitalize w-fit
-        ${cfg?.pill ?? 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'}
+        inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md
+        text-[10.5px] font-semibold uppercase tracking-wide w-fit
+        ${cfg?.pill ?? 'bg-zinc-800 text-zinc-400 border border-zinc-700'}
       `}>
-        {isSpinning ? (
-          <span className="inline-block w-2.5 h-2.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
-        ) : (
-          <span className={`inline-block w-1.5 h-1.5 rounded-full ${cfg?.dot ?? 'bg-zinc-400'}`} />
-        )}
+        {isSpinning
+          ? <span className="inline-block w-2 h-2 rounded-full border-[1.5px] border-current border-t-transparent animate-spin" />
+          : <span className={`inline-block w-1.5 h-1.5 rounded-full ${cfg?.dot ?? 'bg-zinc-500'}`} />
+        }
         {status?.toLowerCase() ?? '—'}
       </span>
-
-      {/* Animated progress bar for PROCESSING */}
-      {isProcessing && (
-        <div className="w-full max-w-[80px] h-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 overflow-hidden">
-          <div className="h-full bg-sky-500 rounded-full animate-[progress_1.5s_ease-in-out_infinite]"
-            style={{ animation: 'progress 1.5s ease-in-out infinite' }}
-          />
+      {status === 'PROCESSING' && (
+        <div className="w-16 h-[2px] rounded-full bg-sky-500/20 overflow-hidden">
+          <div className="h-full bg-sky-400 rounded-full" style={{ animation: 'progress 1.5s ease-in-out infinite' }} />
         </div>
       )}
     </div>
   )
 }
 
-// ─────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────
 function shortType(contentType) {
   if (!contentType) return '—'
   const part = contentType.split('/').pop()
@@ -86,76 +66,148 @@ function shortType(contentType) {
 }
 
 function SortIcon({ col, sortCol, sortDir }) {
-  if (sortCol !== col) return <ChevronsUpDown className="w-3 h-3 text-zinc-300 dark:text-zinc-600" />
+  if (sortCol !== col) return <ChevronsUpDown className="w-3 h-3 opacity-30" />
   return sortDir === 'asc'
-    ? <ChevronUp   className="w-3 h-3 text-zinc-600 dark:text-zinc-300" />
-    : <ChevronDown className="w-3 h-3 text-zinc-600 dark:text-zinc-300" />
+    ? <ChevronUp   className="w-3 h-3" />
+    : <ChevronDown className="w-3 h-3" />
 }
 
-// ─────────────────────────────────────────────
-// Inline delete confirm
-// ─────────────────────────────────────────────
-function DeleteCell({ docId, onDelete }) {
-  const [confirming, setConfirming] = useState(false)
-  const [deleting,   setDeleting]   = useState(false)
+function DeleteModal({ target, onConfirm, onCancel, isDeleting }) {
+  useEffect(() => {
+    const h = (e) => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [onCancel])
 
-  const handleConfirm = async () => {
-    setDeleting(true)
-    await onDelete?.(docId)
-    setDeleting(false)
-    setConfirming(false)
-  }
-
-  if (confirming) {
-    return (
-      <div className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          onClick={handleConfirm}
-          disabled={deleting}
-          className="flex items-center gap-1 px-2 py-1 rounded-md bg-red-500 text-white text-[11px] font-medium hover:bg-red-600 transition-colors disabled:opacity-60"
-        >
-          {deleting
-            ? <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin" />
-            : <Check className="w-3 h-3" strokeWidth={2.5} />
-          }
-          Delete
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirming(false)}
-          className="p-1 rounded-md text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
-        >
-          <X className="w-3 h-3" strokeWidth={2.5} />
-        </button>
-      </div>
-    )
-  }
+  const isBulk = Array.isArray(target)
+  const count  = isBulk ? target.length : 1
+  const label  = isBulk ? `${count} documents` : `"${target?.name}"`
 
   return (
-    <button
-      type="button"
-      onClick={() => setConfirming(true)}
-      className="text-zinc-300 dark:text-zinc-600 hover:text-red-500 dark:hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 p-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20"
-      title="Delete"
-    >
-      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
-    </button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        onClick={onCancel}
+      />
+      {/* Panel */}
+      <div className="relative z-10 w-full max-w-sm bg-[#0f0f13] border border-white/8 rounded-2xl shadow-2xl overflow-hidden">
+        {/* Top accent line */}
+        <div className="h-px w-full bg-gradient-to-r from-red-500/70 via-red-400/50 to-transparent" />
+
+        <div className="p-6">
+          {/* Icon + heading */}
+          <div className="flex gap-4 mb-6">
+            <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5 text-red-400" strokeWidth={2} />
+            </div>
+            <div className="min-w-0 pt-0.5">
+              <p className="text-[14px] font-semibold text-zinc-100 mb-1.5">
+                {isBulk ? `Delete ${count} documents?` : 'Delete document?'}
+              </p>
+              <p className="text-[12.5px] text-zinc-500 leading-relaxed">
+                <span className="text-zinc-300 break-all">{label}</span>
+                {' '}will be permanently removed along with all processed chunks. This cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex gap-2 justify-end">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isDeleting}
+              className="px-4 py-2 rounded-xl text-[13px] font-medium text-zinc-400 bg-white/5 hover:bg-white/8 border border-white/8 disabled:opacity-40 transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              disabled={isDeleting}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold bg-red-500 hover:bg-red-600 active:bg-red-700 text-white disabled:opacity-50 transition-all"
+            >
+              {isDeleting
+                ? <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                : <Trash2 className="w-3.5 h-3.5" strokeWidth={2} />
+              }
+              {isDeleting ? 'Deleting…' : `Delete${isBulk ? ` ${count}` : ''}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
-// ─────────────────────────────────────────────
-// Main component
-// ─────────────────────────────────────────────
+function Pagination({ page, total, pageSize, onChange }) {
+  const totalPages = Math.ceil(total / pageSize)
+  if (totalPages <= 1) return null
+
+  const pages  = Array.from({ length: totalPages }, (_, i) => i + 1)
+  const visible = pages.filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+
+  return (
+    <div className="flex items-center justify-between pt-4 mt-1 border-t border-white/5">
+      <p className="text-[12px] text-zinc-600 tabular-nums">
+        {Math.min((page - 1) * pageSize + 1, total)}–{Math.min(page * pageSize, total)}
+        <span className="text-zinc-700"> / {total}</span>
+      </p>
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => onChange(page - 1)}
+          disabled={page === 1}
+          className="p-1.5 rounded-lg text-zinc-600 hover:text-zinc-300 hover:bg-white/6 disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" strokeWidth={2} />
+        </button>
+
+        {visible.map((p, i) => {
+          const prev = visible[i - 1]
+          return (
+            <span key={p} className="flex items-center">
+              {prev && p - prev > 1 && (
+                <span className="w-6 text-center text-[11px] text-zinc-700">…</span>
+              )}
+              <button
+                onClick={() => onChange(p)}
+                className={`w-7 h-7 rounded-lg text-[12px] font-semibold transition-all ${
+                  p === page
+                    ? 'bg-white/10 text-zinc-100 border border-white/12'
+                    : 'text-zinc-600 hover:bg-white/6 hover:text-zinc-300'
+                }`}
+              >
+                {p}
+              </button>
+            </span>
+          )
+        })}
+
+        <button
+          onClick={() => onChange(page + 1)}
+          disabled={page === totalPages}
+          className="p-1.5 rounded-lg text-zinc-600 hover:text-zinc-300 hover:bg-white/6 disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+        >
+          <ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function DocumentTable({ documents, onDelete, onUpload }) {
   const { t } = useTranslation()
 
-  const [sortCol,   setSortCol]   = useState('uploaded')
-  const [sortDir,   setSortDir]   = useState('desc')
-  const [selected,  setSelected]  = useState(new Set())
-  const [bulkDeleting, setBulkDeleting] = useState(false)
+  const [sortCol,      setSortCol]      = useState('uploaded')
+  const [sortDir,      setSortDir]      = useState('desc')
+  const [selected,     setSelected]     = useState(new Set())
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [page,         setPage]         = useState(1)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [isDeleting,   setIsDeleting]   = useState(false)
+  useEffect(() => { setPage(1) }, [statusFilter])
 
-  // ── Sorting ──────────────────────────────────
   const toggleSort = useCallback((col) => {
     setSortCol(prev => {
       if (prev === col) { setSortDir(d => d === 'asc' ? 'desc' : 'asc'); return col }
@@ -164,24 +216,46 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
     })
   }, [])
 
-  const sorted = [...documents].sort((a, b) => {
-    let av, bv
-    if (sortCol === 'name')     { av = a.name.toLowerCase();    bv = b.name.toLowerCase() }
-    if (sortCol === 'status')   { av = a.status;                bv = b.status }
-    if (sortCol === 'chunks')   { av = a.chunks ?? -1;          bv = b.chunks ?? -1 }
-    if (sortCol === 'type')     { av = shortType(a.size);       bv = shortType(b.size) }
-    if (sortCol === 'uploaded') { av = a.uploaded;              bv = b.uploaded }
-    if (av < bv) return sortDir === 'asc' ? -1 : 1
-    if (av > bv) return sortDir === 'asc' ?  1 : -1
-    return 0
-  })
+  const filtered = useMemo(() => {
+    return documents.filter(d => statusFilter === 'ALL' || d.status === statusFilter)
+  }, [documents, statusFilter])
 
-  // ── Selection ─────────────────────────────────
-  const allSelected  = selected.size === documents.length && documents.length > 0
-  const someSelected = selected.size > 0 && !allSelected
+  const sorted = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      let av, bv
+      if (sortCol === 'name')     { av = a.name.toLowerCase();    bv = b.name.toLowerCase() }
+      if (sortCol === 'status')   { av = a.status;                bv = b.status }
+      if (sortCol === 'chunks')   { av = a.chunks ?? -1;          bv = b.chunks ?? -1 }
+      if (sortCol === 'type')     { av = shortType(a.size);       bv = shortType(b.size) }
+      if (sortCol === 'uploaded') { av = a.uploaded;              bv = b.uploaded }
+      if (av < bv) return sortDir === 'asc' ? -1 : 1
+      if (av > bv) return sortDir === 'asc' ?  1 : -1
+      return 0
+    })
+  }, [filtered, sortCol, sortDir])
+
+  const paginated = useMemo(
+    () => sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [sorted, page]
+  )
+
+  const counts = useMemo(() => {
+    const c = { ALL: documents.length, READY: 0, PROCESSING: 0, PENDING: 0, FAILED: 0 }
+    documents.forEach(d => { if (c[d.status] !== undefined) c[d.status]++ })
+    return c
+  }, [documents])
+
+  const pageIds      = paginated.map(d => d.id)
+  const allSelected  = pageIds.length > 0 && pageIds.every(id => selected.has(id))
+  const someSelected = pageIds.some(id => selected.has(id)) && !allSelected
 
   const toggleAll = () => {
-    setSelected(allSelected ? new Set() : new Set(documents.map(d => d.id)))
+    setSelected(prev => {
+      const next = new Set(prev)
+      if (allSelected) pageIds.forEach(id => next.delete(id))
+      else             pageIds.forEach(id => next.add(id))
+      return next
+    })
   }
   const toggleRow = (id) => {
     setSelected(prev => {
@@ -191,14 +265,23 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
     })
   }
 
-  const handleBulkDelete = async () => {
-    setBulkDeleting(true)
-    await Promise.all([...selected].map(id => onDelete?.(id)))
-    setSelected(new Set())
-    setBulkDeleting(false)
+  const handleDeleteConfirm = async () => {
+    setIsDeleting(true)
+    try {
+      if (Array.isArray(deleteTarget)) {
+        // bulk
+        await Promise.all(deleteTarget.map(id => onDelete?.(id)))
+        setSelected(new Set())
+      } else {
+        // single
+        await onDelete?.(deleteTarget.id)
+      }
+    } finally {
+      setIsDeleting(false)
+      setDeleteTarget(null)
+    }
   }
 
-  // ── Column headers ────────────────────────────
   const COLS = [
     { key: 'name',     label: t('name'),     sortable: true  },
     { key: 'status',   label: t('status'),   sortable: true  },
@@ -211,23 +294,21 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
   // ── Empty state ───────────────────────────────
   if (documents.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 gap-3">
-        <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-700 flex items-center justify-center">
-          <FileText className="w-5 h-5 text-zinc-300 dark:text-zinc-500" strokeWidth={1.5} />
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <div className="w-14 h-14 rounded-2xl bg-white/4 border border-white/6 flex items-center justify-center">
+          <FileText className="w-6 h-6 text-zinc-600" strokeWidth={1.4} />
         </div>
         <div className="text-center">
-          <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-400 mb-0.5">
+          <p className="text-[13.5px] font-semibold text-zinc-400 mb-1">
             {t('no_documents_found') || 'No documents yet'}
           </p>
-          <p className="text-[12px] text-zinc-400 dark:text-zinc-500">
-            Upload a file to get started
-          </p>
+          <p className="text-[12.5px] text-zinc-600">Upload a file to get started</p>
         </div>
         {onUpload && (
           <button
             type="button"
             onClick={onUpload}
-            className="flex items-center gap-1.5 mt-1 px-3.5 py-2 rounded-lg bg-zinc-900 dark:bg-zinc-700 text-white text-[12px] font-medium hover:bg-zinc-700 dark:hover:bg-zinc-600 transition-all active:scale-95"
+            className="flex items-center gap-2 mt-1 px-4 py-2 rounded-xl bg-white/8 hover:bg-white/12 border border-white/10 text-zinc-300 text-[12.5px] font-semibold transition-all active:scale-95"
           >
             <Upload className="w-3.5 h-3.5" strokeWidth={2} />
             Upload document
@@ -238,158 +319,191 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
   }
 
   return (
-    <div>
-      {/* ── Bulk action bar ── */}
-      {selected.size > 0 && (
-        <div className="flex items-center justify-between mb-3 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-700/50 border border-zinc-200 dark:border-zinc-600">
-          <span className="text-[12px] text-zinc-600 dark:text-zinc-400 font-medium">
-            {selected.size} selected
-          </span>
-          <div className="flex items-center gap-2">
+    <>
+      <div>
+        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
+          {selected.size > 0 && (
+            <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-white/4 border border-white/8">
+              <span className="text-[12px] text-zinc-400 font-medium">
+                {selected.size} selected
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelected(new Set())}
+                className="p-1 text-zinc-600 hover:text-zinc-400 transition-colors"
+              >
+                <X className="w-3 h-3" strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget([...selected])}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-[12px] font-semibold transition-colors"
+              >
+                <Trash2 className="w-3 h-3" strokeWidth={2} />
+                Delete {selected.size}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-14 gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/4 border border-white/6 flex items-center justify-center">
+              <FileText className="w-4.5 h-4.5 text-zinc-600" strokeWidth={1.5} />
+            </div>
+            <p className="text-[13px] text-zinc-500">No documents match this filter.</p>
             <button
               type="button"
-              onClick={() => setSelected(new Set())}
-              className="text-[12px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
+              onClick={() => setStatusFilter('ALL')}
+              className="text-[12px] text-zinc-600 hover:text-zinc-400 underline underline-offset-2 transition-colors"
             >
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={handleBulkDelete}
-              disabled={bulkDeleting}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-[12px] font-medium transition-colors disabled:opacity-60"
-            >
-              {bulkDeleting
-                ? <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                : <Trash2 className="w-3 h-3" strokeWidth={2} />
-              }
-              Delete {selected.size}
+              Clear filter
             </button>
           </div>
-        </div>
-      )}
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px]">
 
-      <div className="overflow-x-auto -mx-1">
-        <table className="w-full text-sm min-w-[520px]">
+                {/* ── Header ── */}
+                <thead>
+                  <tr className="border-b border-white/5">
+                    <th className="pb-3 pr-3 w-8">
+                      <button type="button" onClick={toggleAll} className="text-zinc-600 hover:text-zinc-300 transition-colors">
+                        {allSelected
+                          ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
+                          : someSelected
+                            ? <CheckSquare className="w-3.5 h-3.5 opacity-40" strokeWidth={2} />
+                            : <Square className="w-3.5 h-3.5" strokeWidth={2} />
+                        }
+                      </button>
+                    </th>
+                    {COLS.map(({ key, label, sortable }) => (
+                      <th
+                        key={key}
+                        onClick={() => sortable && toggleSort(key)}
+                        className={`
+                          text-left text-[10px] font-bold text-zinc-700
+                          uppercase tracking-widest pb-3 pr-5 last:pr-0 last:text-right
+                          ${sortable ? 'cursor-pointer select-none' : ''}
+                          transition-colors
+                        `}
+                      >
+                        {sortable ? (
+                          <span className="inline-flex items-center gap-1 text-zinc-600 hover:text-zinc-400 transition-colors">
+                            {label}
+                            <SortIcon col={key} sortCol={sortCol} sortDir={sortDir} />
+                          </span>
+                        ) : label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
 
-          {/* ── Header ── */}
-          <thead>
-            <tr className="border-b border-zinc-100 dark:border-zinc-700">
-              {/* Checkbox */}
-              <th className="pb-3 pr-3 w-8">
-                <button type="button" onClick={toggleAll} className="text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors">
-                  {allSelected
-                    ? <CheckSquare className="w-4 h-4" strokeWidth={2} />
-                    : someSelected
-                      ? <CheckSquare className="w-4 h-4 opacity-50" strokeWidth={2} />
-                      : <Square className="w-4 h-4" strokeWidth={2} />
-                  }
-                </button>
-              </th>
-              {COLS.map(({ key, label, sortable }) => (
-                <th
-                  key={key}
-                  onClick={() => sortable && toggleSort(key)}
-                  className={`
-                    text-left text-[11px] font-semibold text-zinc-400 dark:text-zinc-500
-                    uppercase tracking-wide pb-3 pr-4 last:pr-0 last:text-right
-                    ${sortable ? 'cursor-pointer hover:text-zinc-600 dark:hover:text-zinc-300 select-none' : ''}
-                    transition-colors
-                  `}
-                >
-                  {sortable ? (
-                    <span className="inline-flex items-center gap-1">
-                      {label}
-                      <SortIcon col={key} sortCol={sortCol} sortDir={sortDir} />
-                    </span>
-                  ) : label}
-                </th>
-              ))}
-            </tr>
-          </thead>
+                {/* ── Body ── */}
+                <tbody className="divide-y divide-white/[0.04]">
+                  {paginated.map((doc) => {
+                    const isSelected = selected.has(doc.id)
+                    return (
+                      <tr
+                        key={doc.id}
+                        className={`group transition-colors duration-100 ${
+                          isSelected ? 'bg-white/[0.035]' : 'hover:bg-white/[0.025]'
+                        }`}
+                      >
+                        {/* Checkbox */}
+                        <td className="py-3.5 pr-3">
+                          <button type="button" onClick={() => toggleRow(doc.id)}
+                            className="text-zinc-700 hover:text-zinc-300 transition-colors">
+                            {isSelected
+                              ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
+                              : <Square className="w-3.5 h-3.5" strokeWidth={2} />
+                            }
+                          </button>
+                        </td>
 
-          {/* ── Body ── */}
-          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-700/60">
-            {sorted.map((doc) => {
-              const cfg        = STATUS_CONFIG[doc.status]
-              const isSelected = selected.has(doc.id)
-              return (
-                <tr
-                  key={doc.id}
-                  className={`
-                    group transition-all duration-150
-                    ${isSelected
-                      ? 'bg-zinc-50 dark:bg-zinc-700/40'
-                      : cfg?.row
-                        ? `${cfg.row} hover:brightness-95`
-                        : 'hover:bg-zinc-50 dark:hover:bg-zinc-700/20'
-                    }
-                  `}
-                >
-                  {/* Checkbox */}
-                  <td className="py-3 pr-3">
-                    <button type="button" onClick={() => toggleRow(doc.id)}
-                      className="text-zinc-300 dark:text-zinc-600 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors">
-                      {isSelected
-                        ? <CheckSquare className="w-4 h-4 text-zinc-700 dark:text-zinc-300" strokeWidth={2} />
-                        : <Square className="w-4 h-4" strokeWidth={2} />
-                      }
-                    </button>
-                  </td>
+                        {/* Name */}
+                        <td className="py-3.5 pr-5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-7 h-7 rounded-lg bg-white/5 border border-white/7 flex items-center justify-center shrink-0 text-zinc-600">
+                              <DocumentIcon />
+                            </div>
+                            <span className="font-mono text-[12.5px] text-zinc-200 truncate max-w-[130px] md:max-w-[200px]">
+                              {doc.name}
+                            </span>
+                          </div>
+                        </td>
 
-                  {/* Name */}
-                  <td className="py-3 pr-4">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="shrink-0 text-zinc-400 dark:text-zinc-500">
-                        <DocumentIcon />
-                      </div>
-                      <span className="font-mono text-[12px] text-zinc-700 dark:text-zinc-200 truncate max-w-[130px] md:max-w-[200px]">
-                        {doc.name}
-                      </span>
-                    </div>
-                  </td>
+                        {/* Status */}
+                        <td className="py-3.5 pr-5">
+                          <StatusBadge status={doc.status} />
+                        </td>
 
-                  {/* Status */}
-                  <td className="py-3 pr-4">
-                    <StatusBadge status={doc.status} />
-                  </td>
+                        {/* Chunks */}
+                        <td className="py-3.5 pr-5 text-[12px] tabular-nums">
+                          {doc.chunks != null
+                            ? <span className="text-zinc-400">{doc.chunks}</span>
+                            : <span className="text-zinc-700">—</span>
+                          }
+                        </td>
 
-                  {/* Chunks */}
-                  <td className="py-3 pr-4 text-zinc-500 dark:text-zinc-400 text-[12px] tabular-nums">
-                    {doc.chunks != null ? doc.chunks : <span className="text-zinc-300 dark:text-zinc-600">—</span>}
-                  </td>
+                        {/* Type */}
+                        <td className="py-3.5 pr-5">
+                          <span className="text-[10.5px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-white/5 border border-white/7 text-zinc-500">
+                            {shortType(doc.size)}
+                          </span>
+                        </td>
 
-                  {/* Type */}
-                  <td className="py-3 pr-4">
-                    <span className="text-[11px] font-mono font-medium px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400">
-                      {shortType(doc.size)}
-                    </span>
-                  </td>
+                        {/* Uploaded */}
+                        <td className="py-3.5 pr-5 text-[12px] text-zinc-600 whitespace-nowrap tabular-nums">
+                          {doc.uploaded}
+                        </td>
 
-                  {/* Uploaded */}
-                  <td className="py-3 pr-4 text-zinc-400 dark:text-zinc-500 text-[12px] whitespace-nowrap tabular-nums">
-                    {doc.uploaded}
-                  </td>
+                        {/* Delete — opens modal */}
+                        <td className="py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(doc)}
+                            className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-                  {/* Delete */}
-                  <td className="py-3 text-right">
-                    <DeleteCell docId={doc.id} onDelete={onDelete} />
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+            {/* ── Pagination ── */}
+            <Pagination
+              page={page}
+              total={filtered.length}
+              pageSize={PAGE_SIZE}
+              onChange={setPage}
+            />
+          </>
+        )}
       </div>
 
-      {/* Progress bar keyframes injected inline */}
+      {deleteTarget && (
+        <DeleteModal
+          target={deleteTarget}
+          onConfirm={handleDeleteConfirm}
+          onCancel={() => setDeleteTarget(null)}
+          isDeleting={isDeleting}
+        />
+      )}
+
       <style>{`
         @keyframes progress {
-          0%   { width: 0%;   margin-left: 0% }
-          50%  { width: 70%;  margin-left: 15% }
-          100% { width: 0%;   margin-left: 100% }
+          0%   { width: 0%;  margin-left: 0% }
+          50%  { width: 70%; margin-left: 15% }
+          100% { width: 0%;  margin-left: 100% }
         }
       `}</style>
-    </div>
+    </>
   )
 }

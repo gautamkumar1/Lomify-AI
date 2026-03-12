@@ -2,12 +2,10 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { mockUser } from '@/lib/mockData'
 import { useChat } from '@/lib/ChatContext'
-import { tokenPercent } from '@/lib/utils'
 import {
   Brain, ChartColumn, FileText, MessageSquare,
-  Plus, Settings, Shield, LogOut,
+  SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LomexAILogo } from '@/Icons/Icons'
@@ -18,34 +16,46 @@ function Tooltip({ label }) {
   return (
     <span className="
       pointer-events-none absolute left-full ml-3 z-50
-      px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap
-      bg-[#17171C] dark:bg-[#F6F6F4] text-[#F6F6F4] dark:text-[#17171C] shadow-lg
+      px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap
+      bg-zinc-900 dark:bg-zinc-100 text-zinc-100 dark:text-zinc-900
+      shadow-xl shadow-black/20
       opacity-0 group-hover:opacity-100
       translate-x-1 group-hover:translate-x-0
-      transition-all duration-150
+      transition-all duration-200
     ">
       {label}
     </span>
   )
 }
 
-function NavLink({ href, icon: Icon, label, active, collapsed, onClick }) {
+function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickOverride }) {
+  const handleClick = (e) => {
+    if (onClickOverride) {
+      e.preventDefault()
+      onClickOverride()
+    } else {
+      onClick?.()
+    }
+  }
   return (
     <Link
       href={href}
-      onClick={onClick}
+      onClick={handleClick}
       className={`
-        group relative flex items-center gap-2.5
-        px-2.5 py-1.75 rounded-lg
-        text-[13px] font-medium select-none
+        group relative flex items-center gap-3
+        px-3 py-2 rounded-xl
+        text-[13.5px] font-medium select-none
         transition-all duration-150
-        dark:text-[#F6F6F4] text-[#17171C] hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100
-        ${collapsed ? 'justify-center' : ''}
+        ${active
+          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
+        }
+        ${collapsed ? 'justify-center px-2' : ''}
       `}
     >
       <Icon
-        className="w-3.75 h-3.75 shrink-0"
-        strokeWidth={active ? 2.2 : 1.8}
+        className="w-[17px] h-[17px] shrink-0"
+        strokeWidth={active ? 2.2 : 1.7}
       />
       {!collapsed && <span className="truncate">{label}</span>}
       {collapsed && <Tooltip label={label} />}
@@ -53,25 +63,18 @@ function NavLink({ href, icon: Icon, label, active, collapsed, onClick }) {
   )
 }
 
-/* ─── Sidebar ─── */
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }) {
   const pathname = usePathname()
   const router = useRouter()
   const { t } = useTranslation()
-  const pct = tokenPercent(mockUser.tokensUsed, mockUser.tokensTotal)
-  const { allSessions, activeChatId, startNewChat, openChat } = useChat()
+  const { startNewChat } = useChat()
   const [logoutUser] = useLogoutUserMutation()
   const accessToken = Cookies.get('access_token')
   const isAdminCookie = Cookies.get('is_admin')
 
-  const { data: user } = useGetMeQuery(undefined, {
-    skip: !accessToken,
-  })
+  const { data: user } = useGetMeQuery(undefined, { skip: !accessToken })
 
   const isOnChatPage = pathname === '/chat'
-  const recentSessions = allSessions.slice(0, 5)
-
-  // Check if user is admin
   const isAdmin = isAdminCookie === 'true' || user?.is_superuser === true || user?.admin === true
 
   const handleNewChat = () => {
@@ -80,13 +83,8 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     if (!isOnChatPage) router.push('/chat')
   }
 
-  const handleOpenChat = (id) => {
-    openChat(id)
-    onMobileClose?.()
-    if (!isOnChatPage) router.push('/chat')
-  }
-
   const handleNavClick = () => onMobileClose?.()
+
   const handleLogout = async () => {
     try {
       await logoutUser().unwrap()
@@ -101,6 +99,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   }
 
   const navItems = [
+    { href: '/chat', icon: SquarePen, label: t('newChat'), onClick: handleNewChat },
     { href: '/chat/history', icon: MessageSquare, label: t('chatHistory') },
     { href: '/documents', icon: FileText, label: t('documents') },
     { href: '/memory', icon: Brain, label: t('memory') },
@@ -109,44 +108,46 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   ]
 
   const content = (
-    <div className="flex flex-col h-full select-none">
-      <div className="flex items-center justify-between h-12 px-3 shrink-0 border-b border-zinc-200/70 dark:border-zinc-800/70">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <LomexAILogo />
-          {!collapsed && (
-            <span className="font-bold text-[15px] tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+    <div className="flex flex-col h-full">
+
+      {/* Header */}
+      <div className={`
+        flex items-center h-14 px-3 shrink-0
+        ${collapsed ? 'justify-center' : 'justify-between'}
+      `}>
+        {!collapsed && (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <LomexAILogo />
+            <span className="font-semibold text-[15px] tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
               LomexAI
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
-      </div>
-
-      {/* New Chat */}
-      <div className={`px-3 pt-3 pb-1 ${collapsed ? 'flex justify-center' : ''}`}>
         <button
-          onClick={handleNewChat}
-          aria-label={t('newChat')}
+          onClick={onToggle}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className={`
-            group relative flex items-center gap-2.5 w-full
-            px-2.5 py-1.75 rounded-lg
-            text-[13px] font-medium
+            group relative flex items-center justify-center
+            w-8 h-8 rounded-xl shrink-0
+            text-zinc-400 dark:text-zinc-500
+            hover:text-zinc-700 dark:hover:text-zinc-300
+            hover:bg-zinc-100 dark:hover:bg-zinc-800
             transition-all duration-150
-            dark:text-[#F6F6F4] text-[#17171C] hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100
-
-            ${collapsed ? 'justify-center' : ''}
           `}
         >
-          <Plus className="w-3.75 h-3.75 shrink-0" strokeWidth={2} />
-          {!collapsed && t('newChat')}
-          {collapsed && <Tooltip label={t('newChat')} />}
+          {collapsed
+            ? <PanelLeftOpen className="w-[17px] h-[17px]" strokeWidth={1.8} />
+            : <PanelLeftClose className="w-[17px] h-[17px]" strokeWidth={1.8} />
+          }
+          {collapsed && <Tooltip label="Expand sidebar" />}
         </button>
       </div>
 
-      {/* Nav */}
-      <nav className={`flex flex-col gap-0.5 px-3 py-1 ${collapsed ? 'items-center' : ''}`}>
+      {/* Nav Items */}
+      <nav className={`flex flex-col gap-0.5 px-2 py-1 ${collapsed ? 'items-center' : ''}`}>
         {navItems.map(item => (
-          <NavLink
+          <NavItem
             key={item.href}
             href={item.href}
             icon={item.icon}
@@ -154,138 +155,60 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
             active={pathname === item.href}
             collapsed={collapsed}
             onClick={handleNavClick}
+            onClickOverride={item.onClick}
           />
         ))}
       </nav>
 
-{!collapsed && recentSessions.length > 0 && (
-  <div className="mx-3 my-1 flex flex-col min-h-0">
-    <div className="border-t border-zinc-100 dark:border-zinc-800 mb-2" />
-    <p className="px-2 mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 shrink-0">
-      {t('recent')}
-    </p>
-    <div className="flex flex-col gap-0.5 overflow-y-auto">
-      {recentSessions.map((s) => (
-        <button
-          key={s.id}
-          onClick={() => handleOpenChat(s.id)}
-          title={s.title}
-          className={`
-            flex items-center gap-2 px-2.5 py-1.75 w-full rounded-lg
-            text-[12.5px] font-medium text-left
-            transition-all duration-150
-            ${activeChatId === s.id && isOnChatPage
-              ? 'bg-zinc-900 dark:bg-zinc-700 text-white'
-              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-            }
-          `}
-        >
-          <MessageSquare className="w-3 h-3 shrink-0 opacity-40" strokeWidth={1.8} />
-          <span className="truncate">{s.title}</span>
-        </button>
-      ))}
-    </div>
-  </div>
-)}
-
       <div className="flex-1" />
 
-      {/* Admin - Only show if user is admin */}
+      {/* Admin Link */}
       {isAdmin && (
-        <div className={`px-3 pb-1 ${collapsed ? 'flex justify-center' : ''}`}>
-          <Link
-            href="/control-tower"
-            onClick={handleNavClick}
-            className={`
-              group relative flex items-center gap-2.5 w-full
-              px-2.5 py-1.75 rounded-lg
-              text-[13px] font-medium
-              transition-all duration-150
-              ${pathname === '/control-tower'
-                ? 'bg-zinc-500 dark:bg-zinc-700 text-white shadow-sm'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
-              }
-              ${collapsed ? 'justify-center' : ''}
-            `}
-          >
-            <Shield className="w-3.75 h-3.75 shrink-0" strokeWidth={pathname === '/control-tower' ? 2.2 : 1.8} />
-            {!collapsed && t('admin')}
-            {collapsed && <Tooltip label={t('admin')} />}
-          </Link>
-        </div>
+        <>
+          <div className="mx-3 mb-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+          <div className={`px-2 pb-1 ${collapsed ? 'flex justify-center' : ''}`}>
+            <Link
+              href="/control-tower"
+              onClick={handleNavClick}
+              className={`
+                group relative flex items-center gap-3 w-full
+                px-3 py-2 rounded-xl
+                text-[13.5px] font-medium select-none
+                transition-all duration-150
+                ${pathname === '/control-tower'
+                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
+                }
+                ${collapsed ? 'justify-center px-2 w-auto' : ''}
+              `}
+            >
+              <Shield className="w-[17px] h-[17px] shrink-0" strokeWidth={pathname === '/control-tower' ? 2.2 : 1.7} />
+              {!collapsed && <span>{t('admin')}</span>}
+              {collapsed && <Tooltip label={t('admin')} />}
+            </Link>
+          </div>
+        </>
       )}
 
-      {isAdmin && (<div className="px-3 pb-3 shrink-0">
-        {collapsed ? (
-          <div
-            className="flex justify-center"
-            title={`${Math.round(mockUser.tokensUsed / 1000)}k / ${Math.round(mockUser.tokensTotal / 1000)}k tokens used`}
-          >
-            <svg className="w-7 h-7 -rotate-90" viewBox="0 0 28 28">
-              <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" className="text-zinc-200 dark:text-zinc-700" strokeWidth="3" />
-              <circle
-                cx="14" cy="14" r="11"
-                fill="none" stroke="currentColor" className="text-zinc-900 dark:text-zinc-400" strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * 11}`}
-                strokeDashoffset={`${2 * Math.PI * 11 * (1 - pct / 100)}`}
-              />
-            </svg>
-          </div>
-        ) : (
-          <div className="bg-zinc-50 dark:bg-zinc-800 border border-zinc-100 dark:border-zinc-700 rounded-xl px-3 py-2.5">
-            <div className="flex justify-between items-baseline mb-1.5">
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">{t('tokensUsed')}</span>
-              <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 tabular-nums">
-                {Math.round(mockUser.tokensUsed / 1000)}k
-                <span className="text-zinc-400 dark:text-zinc-500 font-normal"> / {Math.round(mockUser.tokensTotal / 1000)}k</span>
-              </span>
-            </div>
-            <div className="h-0.75 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-zinc-900 dark:bg-zinc-600 rounded-full transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          </div>
-        )}
-      </div>)}
-
-      <div className={`
-        border-t border-zinc-100 dark:border-zinc-800 px-3 py-3
-        flex items-center gap-2.5 shrink-0
-        ${collapsed ? 'justify-center' : ''}
-      `}>
-        {/* <div className="
-          w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800
-          flex items-center justify-center shrink-0
-        ">
-          <User className="w-4 h-4 text-zinc-500 dark:text-zinc-400" strokeWidth={1.8} />
-        </div>
-        {!collapsed && (
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-snug">
-              {user?.full_name || mockUser.name}
-            </p>
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate leading-snug capitalize">
-              {mockUser.plan}
-            </p>
-          </div>
-        )} */}
+      <div className="mx-3 mb-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+      <div className={`px-2 py-3 ${collapsed ? 'flex justify-center' : ''}`}>
         <button
           onClick={handleLogout}
           className={`
-            group relative flex items-center gap-2.5
-            px-2.5 py-1.75 rounded-lg
-            text-[13px] font-medium text-zinc-500 dark:text-zinc-400
-            hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800
-            transition-all duration-150
-            ${collapsed ? 'justify-center' : ''}
-          `}
+      group relative flex items-center justify-center
+      p-2 rounded-xl
+      text-zinc-400 dark:text-zinc-500
+      hover:text-zinc-700 dark:hover:text-zinc-300
+      hover:bg-zinc-100 dark:hover:bg-zinc-800
+      transition-all duration-150
+      ${!collapsed ? 'w-full' : ''}
+    `}
           title={t('logout') || 'Logout'}
         >
-          <LogOut className="w-3.75 h-3.75 shrink-0" strokeWidth={1.8} />
-          {!collapsed && <span>{t('logout') || 'Logout'}</span>}
+          <LogOut className="w-[17px] h-[17px]" strokeWidth={1.8} />
+          {!collapsed && (
+            <span className="ml-2 text-[13px] font-medium">{t('logout') || 'Logout'}</span>
+          )}
           {collapsed && <Tooltip label={t('logout') || 'Logout'} />}
         </button>
       </div>
@@ -294,11 +217,13 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
 
   return (
     <>
+      {/* Desktop sidebar */}
       <aside className={`
         hidden md:flex flex-col h-screen
-        bg-[#F6F6F4] dark:bg-[#17171C] border-r border-zinc-100/70 dark:border-zinc-200/70
+        bg-[#F5F5F3] dark:bg-[#1A1A20]
+        border-r border-zinc-200/50 dark:border-zinc-800/50
         transition-all duration-200 ease-in-out shrink-0
-        ${collapsed ? 'w-15' : 'w-56'}
+        ${collapsed ? 'w-14' : 'w-[220px]'}
       `}>
         {content}
       </aside>
@@ -307,10 +232,10 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <div
-            className="absolute inset-0 bg-black/30 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
             onClick={onMobileClose}
           />
-          <aside className="absolute left-0 top-0 h-full w-60 bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
+          <aside className="absolute left-0 top-0 h-full w-[220px] bg-[#F5F5F3] dark:bg-[#1A1A20] shadow-2xl flex flex-col">
             {content}
           </aside>
         </div>

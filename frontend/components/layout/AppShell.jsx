@@ -3,7 +3,6 @@
 
 import { useState } from 'react'
 import Sidebar from './Sidebar'
-import TopBar from './TopBar'
 import ProtectedRoute from '../auth/ProtectedRoute'
 
 export default function AppShell({ children }) {
@@ -20,15 +19,9 @@ export default function AppShell({ children }) {
       />
 
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        <TopBar
-          sidebarCollapsed={collapsed}
-          onSidebarToggle={() => setCollapsed(!collapsed)}
-          onMobileMenuOpen={() => setMobileOpen(true)}
-        />
-
         <main className="flex-1 overflow-auto scroll-smooth">
           <ProtectedRoute>
-          {children}
+            {children}
           </ProtectedRoute>
         </main>
       </div>

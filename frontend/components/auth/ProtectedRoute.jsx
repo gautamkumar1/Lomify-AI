@@ -6,21 +6,27 @@ import { useGetMeQuery } from '@/lib/ApiSlice'
 import Cookies from 'js-cookie'
 import { getAuthCookieOptions } from '@/lib/cookieOptions'
 
+function clearAuthAndRedirect(router) {
+  Cookies.remove('access_token', { path: '/' })
+  Cookies.remove('refresh_token', { path: '/' })
+  Cookies.remove('is_admin', { path: '/' })
+  router.replace('/login')
+}
+
 export default function ProtectedRoute({ children }) {
   const router = useRouter()
   const redirectedRef = useRef(false)
   const accessToken = Cookies.get('access_token')
   const { data: user, isLoading, isError, error } = useGetMeQuery(undefined, {
-    skip: !accessToken, 
+    skip: !accessToken,
   })
 
   useEffect(() => {
-    if (redirectedRef.current) {
-      return
-    }
+    if (redirectedRef.current) return
+
     if (!accessToken) {
       redirectedRef.current = true
-      router.push('/login')
+      clearAuthAndRedirect(router)
       return
     }
 
@@ -34,19 +40,17 @@ export default function ProtectedRoute({ children }) {
         Cookies.set('is_admin', 'false', getAuthCookieOptions())
       }
     }
-    if (!isLoading && !user && (isError || error)) {
-      // Give a small delay to allow token refresh to complete
-      const timer = setTimeout(() => {
-        const stillNoToken = !Cookies.get('access_token')
-        const stillNoUser = !user
-        if (stillNoToken || (stillNoUser && error?.status !== 401)) {
-          if (!redirectedRef.current) {
-            redirectedRef.current = true
-            router.push('/login')
-          }
-        }
-      }, 1000)
 
+    if (!isLoading && !user && (isError || error)) {
+      const timer = setTimeout(() => {
+        if (redirectedRef.current) return
+        const stillNoUser = !user
+        const authFailed = stillNoUser && (isError || error)
+        if (authFailed) {
+          redirectedRef.current = true
+          clearAuthAndRedirect(router)
+        }
+      }, 800)
       return () => clearTimeout(timer)
     }
   }, [accessToken, isLoading, isError, error, user, router])

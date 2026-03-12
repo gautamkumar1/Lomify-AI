@@ -15,11 +15,8 @@ export default function ToggleThemeProvider({ children }) {
     
     try {
       const stored = localStorage.getItem('theme');
-      if (stored && (stored === 'light' || stored === 'dark')) {
-        return stored;
-      }
-      const prefersDark = window.matchMedia('(prefers-color-scheme: light)').matches;
-      return prefersDark ? 'dark' : 'light';
+      if (stored === 'light' || stored === 'dark') return stored;
+      return 'light';
     } catch (e) {
       return 'light';
     }

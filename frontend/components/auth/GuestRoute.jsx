@@ -11,12 +11,10 @@ export default function GuestRoute({ children }) {
   const accessToken = Cookies.get('access_token')
 
   useEffect(() => {
-    if (redirectedRef.current) {
-      return
-    }
+    if (redirectedRef.current) return
     if (accessToken) {
       redirectedRef.current = true
-      router.push('/chat')
+      router.replace('/chat')
     } else {
       setIsChecking(false)
     }

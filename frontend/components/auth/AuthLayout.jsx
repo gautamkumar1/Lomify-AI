@@ -5,28 +5,8 @@ import { motion } from "framer-motion";
 import { Sun, Moon } from "lucide-react";
 import * as THREE from "three";
 import { ThemeContext } from "@/context/themeContext";
-
+import { LomexAILogo } from "@/Icons/Icons";
 /* ─── LomexAI Logo (theme-aware) ─────────────────────── */
-const LomexAILogo = ({ size = 28, dark = false }) => (
-  <svg width={size} height={size} viewBox="0 0 28 28" fill="none">
-    <rect width="28" height="28" rx="6" fill={dark ? "#2a2a2a" : "#111"} />
-    <path
-      d="M9 8 L9 20 L19 20"
-      stroke={dark ? "#e5e5e5" : "white"}
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M17 8 L21 8 L21 12"
-      stroke={dark ? "#a3a3a3" : "#E5E5E5"}
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      opacity={dark ? 0.7 : 0.5}
-    />
-  </svg>
-);
 
 /* ─── Three.js Particle Field (theme-aware) ──────────── */
 function ParticleField({ isDark = false }) {
@@ -296,6 +276,24 @@ const AUTH_LAYOUT_STYLES = `
   .dark .lx-root .lx-topnav a { border-bottom-color: rgba(255,255,255,0.4); }
   .lx-topnav a:hover { opacity: 0.5; }
   .dark .lx-root .lx-topnav a:hover { opacity: 0.7; }
+  .lx-topnav-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-size: 12px;
+    color: var(--lx-text);
+    font-weight: 600;
+    border-bottom: 1px solid var(--lx-text);
+    padding-bottom: 1px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    transition: opacity 0.15s;
+  }
+  .dark .lx-root .lx-topnav-link-btn { border-bottom-color: rgba(255,255,255,0.4); }
+  .lx-topnav-link-btn:hover { opacity: 0.5; }
+  .dark .lx-root .lx-topnav-link-btn:hover { opacity: 0.7; }
 
   .lx-theme-toggle {
     display: flex;
@@ -437,6 +435,15 @@ const AUTH_LAYOUT_STYLES = `
     margin-bottom: 40px;
     line-height: 1.7;
   }
+  .lx-form-content {
+    position: relative;
+    overflow: hidden;
+    min-height: 200px;
+  }
+  .lx-form-panel {
+    position: relative;
+    width: 100%;
+  }
 
   .lx-field { margin-bottom: 22px; }
   .lx-label {
@@ -577,6 +584,21 @@ const AUTH_LAYOUT_STYLES = `
   .dark .lx-root .lx-register a { border-bottom-color: rgba(255,255,255,0.4); }
   .lx-register a:hover { opacity: 0.7; }
   .lx-root:not(.dark) .lx-register a:hover { opacity: 0.5; }
+  .lx-register-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: var(--lx-register-link);
+    font-weight: 600;
+    border-bottom: 1px solid currentColor;
+    padding-bottom: 1px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .dark .lx-root .lx-register-btn { border-bottom-color: rgba(255,255,255,0.4); }
+  .lx-register-btn:hover { opacity: 0.7; }
+  .lx-root:not(.dark) .lx-register-btn:hover { opacity: 0.5; }
 
   .lx-ticker {
     border-top: 1px solid var(--lx-border);
@@ -617,6 +639,7 @@ export default function AuthLayout({
   navLabel = "No account?",
   navHref = "/register",
   navLinkText = "Sign up",
+  onSwitchAuthMode,
 }) {
   const themeContext = useContext(ThemeContext);
   const theme = themeContext?.theme ?? 'light';
@@ -659,7 +682,17 @@ export default function AuthLayout({
               </button>
             </div>
             <span>{navLabel}&nbsp;&nbsp;</span>
-            <a href={navHref}>{navLinkText}</a>
+            {onSwitchAuthMode ? (
+              <button
+                type="button"
+                onClick={onSwitchAuthMode}
+                className="lx-topnav-link-btn"
+              >
+                {navLinkText}
+              </button>
+            ) : (
+              <a href={navHref}>{navLinkText}</a>
+            )}
           </div>
         </motion.header>
 

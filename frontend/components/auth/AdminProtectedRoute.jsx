@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useGetMeQuery } from '@/lib/ApiSlice'
 import Cookies from 'js-cookie'
@@ -8,6 +8,7 @@ import ProtectedRoute from './ProtectedRoute'
 
 export default function AdminProtectedRoute({ children }) {
   const router = useRouter()
+  const redirectedRef = useRef(false)
   const accessToken = Cookies.get('access_token')
   const isAdminCookie = Cookies.get('is_admin')
 
@@ -16,13 +17,13 @@ export default function AdminProtectedRoute({ children }) {
   })
 
   useEffect(() => {
-    if (!isLoading && accessToken) {
-      // Check admin status from cookie or user data
-      const isAdmin = isAdminCookie === 'true' || user?.is_superuser === true || user?.admin === true
-      
-      if (!isAdmin) {
-        router.push('/chat')
-      }
+    if (redirectedRef.current) return
+    if (isLoading || !accessToken) return
+
+    const isAdmin = isAdminCookie === 'true' || user?.is_superuser === true || user?.admin === true
+    if (!isAdmin) {
+      redirectedRef.current = true
+      router.replace('/chat')
     }
   }, [accessToken, isLoading, user, isAdminCookie, router])
 

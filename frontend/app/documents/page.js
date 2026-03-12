@@ -4,7 +4,6 @@ import { useState, useRef, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
-import DocumentUpload from '@/components/documents/DocumentUpload'
 import { useUploadDocumentMutation, useGetDocumentsQuery, useDeleteDocumentMutation } from '@/lib/ApiSlice'
 import { Upload, Search, Loader2 } from 'lucide-react'
 import { showError, showSuccess, errorFromAPI } from '@/lib/toast'
@@ -173,12 +172,6 @@ export default function DocumentsPage() {
             />
           </div>
 
-          {/* ── Drop zone ── */}
-          <div className="mb-6">
-            <DocumentUpload onUpload={handleUpload} />
-          </div>
-
-          {/* ── Search ── */}
           <div className="relative mb-4">
             <Search
               className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 pointer-events-none"
