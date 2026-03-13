@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next'
 import {
   Brain, CopyCheck, Copy, RotateCcw, Loader2,
   ChevronDown, FileText, Sparkles,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react'
 import { useChat } from '@/lib/ChatContext'
 import { useChatNotifications } from '@/lib/chatNotification'
@@ -19,8 +21,7 @@ import { useChatNotifications } from '@/lib/chatNotification'
 // ─────────────────────────────────────────────
 function formatTime(ts) {
   if (!ts) return ''
-  const d = new Date(ts)
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 // ─────────────────────────────────────────────
@@ -39,18 +40,17 @@ function CodeBlock({ children, className }) {
   }, [code])
 
   return (
-    <div className="my-3 rounded-xl overflow-hidden border border-white/10 dark:border-zinc-700">
-      {/* Header bar */}
-      <div className="flex items-center justify-between px-3.5 py-2 bg-[#1a1d23] dark:bg-[#0d1117]">
-        <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wide">{lang}</span>
+    <div className="my-4 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700">
+      <div className="flex items-center justify-between px-4 py-2 bg-zinc-50 dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700">
+        <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">{lang}</span>
         <button
           type="button"
           onClick={handleCopy}
-          className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors"
+          className="flex items-center gap-1.5 text-[11.5px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
         >
           {copied
-            ? <><CopyCheck className="w-3.5 h-3.5 text-emerald-400" /><span className="text-emerald-400">Copied</span></>
-            : <><Copy className="w-3.5 h-3.5" /><span>Copy</span></>
+            ? <><CopyCheck className="w-3.5 h-3.5 text-emerald-500" /><span className="text-emerald-500">Copied</span></>
+            : <><Copy className="w-3.5 h-3.5" /><span>Copy code</span></>
           }
         </button>
       </div>
@@ -58,9 +58,9 @@ function CodeBlock({ children, className }) {
       <SyntaxHighlighter
         language={lang}
         style={oneDark}
-        customStyle={{ margin: 0, padding: '14px 16px', background: '#0d1117', fontSize: '12.5px', lineHeight: '1.6' }}
+        customStyle={{ margin: 0, padding: '16px 20px', background: '#0d1117', fontSize: '13px', lineHeight: '1.65' }}
         showLineNumbers={code.split('\n').length > 5}
-        lineNumberStyle={{ color: '#404040', fontSize: '11px', minWidth: '2.2em' }}
+        lineNumberStyle={{ color: '#3d3d3d', fontSize: '11.5px', minWidth: '2.4em' }}
       >
         {code}
       </SyntaxHighlighter>
@@ -87,11 +87,11 @@ function SourcesSection({ sources, t }) {
   if (!sources?.length) return null
 
   return (
-    <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700/60">
+    <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-1.5 text-[11.5px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors font-medium"
+        className="flex items-center gap-1.5 text-[12px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors font-medium"
       >
         <FileText className="w-3.5 h-3.5" />
         {t('groundedIn')} {sources.length} {t('sources')}
@@ -103,8 +103,8 @@ function SourcesSection({ sources, t }) {
           {sources.map((src) => (
             <span
               key={src}
-              className="inline-flex items-center gap-1 px-2 py-1 bg-zinc-100 dark:bg-zinc-700/70 text-zinc-600 dark:text-zinc-300 text-[11px] rounded-lg font-mono truncate max-w-[180px] border border-zinc-200 dark:border-zinc-600"
               title={src}
+              className="inline-flex items-center gap-1 px-2 py-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[11.5px] rounded-lg font-mono truncate max-w-[180px] border border-zinc-200 dark:border-zinc-700"
             >
               <FileText className="w-2.5 h-2.5 shrink-0 text-zinc-400" />
               {src}
@@ -157,29 +157,24 @@ function ActionBar({ onCopy, copied, onRegenerate, isStreaming, t }) {
 // ─────────────────────────────────────────────
 function ThinkingBubble() {
   return (
-    <div className="flex justify-start mb-6 px-2 md:px-0">
-      <div className="flex items-start gap-3">
-        {/* Avatar */}
-        <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-700 flex items-center justify-center shrink-0 mt-0.5 ring-1 ring-zinc-200 dark:ring-zinc-600">
-          <Sparkles className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" strokeWidth={1.8} />
+    <div className="flex justify-start mb-8 px-2 md:px-0">
+      <div className="flex items-center gap-2.5 text-sm text-zinc-400 dark:text-zinc-500">
+        <Sparkles className="w-4 h-4 animate-pulse" strokeWidth={1.8} />
+        <div className="flex items-center gap-1">
+          {[0, 120, 240].map((delay) => (
+            <span
+              key={delay}
+              className="w-1.5 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-600"
+              style={{ animation: `thinking-bounce 1.2s ease-in-out ${delay}ms infinite` }}
+            />
+          ))}
         </div>
-        <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl rounded-tl-sm px-4 py-3.5 shadow-sm">
-          <div className="flex items-center gap-1">
-            {[0, 150, 300].map((delay) => (
-              <span
-                key={delay}
-                className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-500"
-                style={{ animation: `bounce 1.2s ease-in-out ${delay}ms infinite` }}
-              />
-            ))}
-          </div>
-          <style>{`
-            @keyframes bounce {
-              0%, 60%, 100% { transform: translateY(0) }
-              30%            { transform: translateY(-5px) }
-            }
-          `}</style>
-        </div>
+        <style>{`
+          @keyframes thinking-bounce {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+            30% { transform: translateY(-4px); opacity: 1; }
+          }
+        `}</style>
       </div>
     </div>
   )
@@ -188,7 +183,13 @@ function ThinkingBubble() {
 // ─────────────────────────────────────────────
 // Main component
 // ─────────────────────────────────────────────
-export default function ChatMessage({ message, isStreaming, isAwaitingFirstToken }) {
+export default function ChatMessage({
+  message,
+  isStreaming,
+  isAwaitingFirstToken,
+  fontSize = '15px',
+  fontFamily = 'inherit',
+}) {
   const { t }                                  = useTranslation()
   const { regenerateMessage, activeSession }   = useChat()
   const [copied, setCopied]                    = useState(false)
@@ -216,13 +217,16 @@ useEffect(() => {
   // ── User bubble ─────────────────────────────
   if (message.role === 'user') {
     return (
-      <div className="flex justify-end mb-6 px-2 md:px-0">
-        <div className="flex flex-col items-end gap-1 max-w-[85%] md:max-w-[60%]">
-          <div className="w-fit bg-zinc-900 dark:bg-zinc-700 text-white rounded-2xl rounded-tr-sm px-4 py-3 text-[14px] leading-relaxed shadow-sm">
+      <div className="flex justify-end mb-8 px-2 md:px-0">
+        <div className="flex flex-col items-end gap-1.5 max-w-[75%] md:max-w-[60%]">
+          <div
+            className="bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-2xl rounded-br-md px-4 py-3 leading-relaxed"
+            style={{ fontSize, fontFamily }}
+          >
             {message.content}
           </div>
           {message.timestamp && (
-            <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 px-1">
+            <span className="text-[11px] text-zinc-400 dark:text-zinc-500 px-1">
               {formatTime(message.timestamp)}
             </span>
           )}
@@ -231,78 +235,101 @@ useEffect(() => {
     )
   }
 
-  // ── Assistant bubble ─────────────────────────
   return (
-    <div className="flex justify-start mb-6 px-2 md:px-0">
-      <div className="flex items-start gap-3 max-w-[92%] md:max-w-[80%]">
-
-        {/* Avatar */}
-        <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-700 flex items-center justify-center shrink-0 mt-1 ring-1 ring-zinc-200 dark:ring-zinc-600">
-          <Sparkles className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" strokeWidth={1.8} />
-        </div>
-
-        {/* Bubble */}
-        <div className="group flex-1 min-w-0">
-          <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl rounded-tl-sm px-4 md:px-5 py-4 shadow-sm">
-
-            {/* Markdown content */}
-            <div className="text-[14px] text-zinc-800 dark:text-zinc-100 leading-relaxed">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  p:    ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
-                  ul:   ({ children }) => <ul className="list-disc pl-5 mb-3 last:mb-0 space-y-1.5">{children}</ul>,
-                  ol:   ({ children }) => <ol className="list-decimal pl-5 mb-3 last:mb-0 space-y-1.5">{children}</ol>,
-                  li:   ({ children }) => <li className="leading-relaxed">{children}</li>,
-                  h1:   ({ children }) => <h1 className="text-lg font-bold text-zinc-900 dark:text-white mb-2 mt-4 first:mt-0">{children}</h1>,
-                  h2:   ({ children }) => <h2 className="text-base font-semibold text-zinc-900 dark:text-white mb-2 mt-3 first:mt-0">{children}</h2>,
-                  h3:   ({ children }) => <h3 className="text-[14px] font-semibold text-zinc-800 dark:text-zinc-100 mb-1.5 mt-3 first:mt-0">{children}</h3>,
+    <div className="mb-10 px-2 md:px-0 group">
+      <div className="pl-7">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              p: ({ children }) => (
+                <p className="mb-4 last:mb-0 leading-[1.75]">{children}</p>
+              ),
+              ul: ({ children }) => (
+                <ul className="mb-4 last:mb-0 pl-0 space-y-2 list-none">{children}</ul>
+              ),
+              ol: ({ children }) => (
+                <ol className="mb-4 last:mb-0 pl-5 space-y-2 list-decimal">{children}</ol>
+              ),
+              li: ({ children }) => (
+                <li className="flex items-start gap-2.5 leading-[1.75]">
+                  <span className="mt-[10px] w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0" />
+                  <span>{children}</span>
+                </li>
+              ),
+              h1: ({ children }) => (
+                <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 mb-3 mt-6 first:mt-0 leading-snug">{children}</h1>
+              ),
+              h2: ({ children }) => (
+                <h2 className="text-[17px] font-semibold text-zinc-900 dark:text-zinc-50 mb-2.5 mt-5 first:mt-0 leading-snug">{children}</h2>
+              ),
+              h3: ({ children }) => (
+                <h3 className="text-[15px] font-semibold text-zinc-800 dark:text-zinc-100 mb-2 mt-4 first:mt-0">{children}</h3>
+              ),
+              strong: ({ children }) => (
+                <strong className="font-semibold text-zinc-900 dark:text-zinc-50">{children}</strong>
+              ),
+              em: ({ children }) => (
+                <em className="italic text-zinc-600 dark:text-zinc-300">{children}</em>
+              ),
                   blockquote: ({ children }) => (
-                    <blockquote className="border-l-2 border-zinc-200 dark:border-zinc-600 pl-4 my-3 text-zinc-500 dark:text-zinc-400 italic">
+                    <blockquote className="border-l-[3px] border-zinc-200 dark:border-zinc-700 pl-4 my-4 text-zinc-500 dark:text-zinc-400 italic">
                       {children}
                     </blockquote>
                   ),
-                  hr: () => <hr className="my-4 border-zinc-100 dark:border-zinc-700" />,
-                  a: ({ children, href }) => (
-                    <a href={href} className="text-blue-600 dark:text-blue-400 underline underline-offset-2 hover:text-blue-700 dark:hover:text-blue-300 transition-colors" target="_blank" rel="noopener noreferrer">
-                      {children}
-                    </a>
-                  ),
-                  code: ({ inline, className, children }) =>
-                    inline
-                      ? <InlineCode>{children}</InlineCode>
-                      : <CodeBlock className={className}>{children}</CodeBlock>,
-                  pre: ({ children }) => <>{children}</>,
-                  table: ({ children }) => (
-                    <div className="overflow-x-auto my-3 rounded-xl border border-zinc-200 dark:border-zinc-700">
-                      <table className="w-full text-[13px]">{children}</table>
-                    </div>
-                  ),
-                  thead: ({ children }) => <thead className="bg-zinc-50 dark:bg-zinc-700/50">{children}</thead>,
-                  th: ({ children }) => <th className="px-3 py-2 text-left text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide border-b border-zinc-200 dark:border-zinc-700">{children}</th>,
-                  td: ({ children }) => <td className="px-3 py-2 text-zinc-700 dark:text-zinc-300 border-b border-zinc-100 dark:border-zinc-700/50 last:border-0">{children}</td>,
-                }}
-              >
-                {message.content || ''}
-              </ReactMarkdown>
+                  hr: () => <hr className="my-5 border-zinc-100 dark:border-zinc-800" />,
+              a: ({ children, href }) => (
+                
+                <a href={href}
+                  className="text-blue-600 dark:text-blue-400 underline underline-offset-2 hover:opacity-80 transition-opacity"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {children}
+                </a>
+              ),
+              code: ({ inline, className, children }) =>
+                inline
+                  ? <InlineCode>{children}</InlineCode>
+                  : <CodeBlock className={className}>{children}</CodeBlock>,
+              pre: ({ children }) => <>{children}</>,
+              table: ({ children }) => (
+                <div className="overflow-x-auto my-4 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                  <table className="w-full text-[13.5px]">{children}</table>
+                </div>
+              ),
+              thead: ({ children }) => (
+                <thead className="bg-zinc-50 dark:bg-zinc-800/60 border-b border-zinc-200 dark:border-zinc-700">
+                  {children}
+                </thead>
+              ),
+              th: ({ children }) => (
+                <th className="px-4 py-2.5 text-left text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
+                  {children}
+                </th>
+              ),
+              td: ({ children }) => (
+                <td className="px-4 py-2.5 text-zinc-700 dark:text-zinc-300 border-t border-zinc-100 dark:border-zinc-800">
+                  {children}
+                </td>
+              ),
+            }}
+          >
+            {message.content || ''}
+          </ReactMarkdown>
 
-              {/* Streaming cursor */}
-              {isStreaming && (
-                <span className="inline-block w-0.5 h-[1em] bg-zinc-400 dark:bg-zinc-500 ml-0.5 align-middle animate-pulse rounded-full" />
-              )}
-            </div>
+          {isStreaming && (
+            <span className="inline-block w-[2px] h-[1.1em] bg-zinc-400 dark:bg-zinc-500 ml-0.5 align-middle animate-pulse rounded-full" />
+          )}
+        </div>
 
-            {/* Sources */}
-            <SourcesSection sources={message.sources} t={t} />
+        <SourcesSection sources={message.sources} t={t} />
 
-            {/* Memory context */}
-            {message.memoryContextUsed && (
-              <div className="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-zinc-100 dark:border-zinc-700/60 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                <Brain className="w-3.5 h-3.5" />
-                {t('memoryContextUsed')}
-              </div>
-            )}
+        {message.memoryContextUsed && (
+          <div className="flex items-center gap-1.5 mt-3 text-[12px] text-zinc-400 dark:text-zinc-500">
+            <Brain className="w-3.5 h-3.5" />
+            {t('memoryContextUsed')}
           </div>
+        )}
 
           {/* Action bar — hover only, outside bubble */}
           {!isStreaming && (
@@ -321,8 +348,6 @@ useEffect(() => {
               {formatTime(message.timestamp)}
             </span>
           )}
-        </div>
-      </div>
     </div>
   )
 }
