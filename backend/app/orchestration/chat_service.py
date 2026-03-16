@@ -27,7 +27,9 @@ from uuid import UUID
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.infrastructure.azure_search_service import tenant_has_chunks as search_tenant_has_chunks
 from app.infrastructure.cache.memory_service import MemoryService, MemoryConfig
+from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.conversation_model import ConversationModel
 from app.infrastructure.database.models.message_model import MessageModel
 from app.llm.azure_openai_service import AzureOpenAIService, StreamChunk
@@ -60,22 +62,21 @@ class ChatService:
         self._memory = MemoryService(config=MemoryConfig())
         # Maximum approximate context tokens for LLM input. This is an approximate
         # budgeting mechanism, not an exact tokenizer.
-        self._max_context_tokens: int = 8000
+        self._max_context_tokens: int = 4000
         # RAG configuration: optional retrieval of document chunks.
         self._rag_enabled: bool = True
-        self._rag_top_k: int = 5
+        self._rag_top_k: int = 2
         # Separate budget for injected RAG context (approximate tokens).
-        self._rag_max_tokens: int = 1024
+        self._rag_max_tokens: int = 512
 
     def _behavior_system_message(self) -> ChatMessage:
         """Return a system message with conversation and length behavior rules."""
         return ChatMessage(
             role="system",
             content=(
-                "Answer only the user's current (latest) question. Do not list, repeat, or restate any previous "
-                "questions or answers. Do not write 'Question 1:', 'Who is X?', or similar headers for past exchanges. "
-                "Your reply must be a single direct answer to the current question only. "
-                "Be concise. Use prior messages only for context when needed, never to re-answer them."
+                "You are Lomex AI Operator, an enterprise assistant for documents, infrastructure, and compliance. "
+                "Answer only the user's latest question with a single, direct reply. "
+                "Be concise and accurate. Use prior messages only as needed context; do not restate them."
             ),
         )
 
@@ -87,6 +88,46 @@ class ChatService:
                 content="You must respond only in Swedish (svenska). All your answers must be written in Swedish.",
             )
         return None
+
+    def _is_simple_query(self, query: str) -> bool:
+        """Heuristic: skip RAG for short, general queries to reduce latency."""
+        text = (query or "").strip()
+        if not text:
+            return True
+        lower = text.lower()
+        doc_keywords = (
+            "document",
+            "documents",
+            "policy",
+            "contract",
+            "agreement",
+            "file",
+            "pdf",
+            "uploaded",
+            "upload",
+        )
+        if any(k in lower for k in doc_keywords):
+            return False
+        word_count = len(text.split())
+        return len(text) <= 80 and word_count <= 12
+
+    async def _tenant_has_chunks(self, tenant_id: UUID) -> bool:
+        """Check if tenant has any chunks in Azure AI Search index."""
+        try:
+            return search_tenant_has_chunks(str(tenant_id))
+        except Exception:
+            return False
+
+    async def _should_use_rag(self, *, tenant_id: UUID, query: str) -> bool:
+        if not self._rag_enabled:
+            return False
+        if not query or not query.strip():
+            return False
+        if self._is_simple_query(query):
+            return False
+        if not await self._tenant_has_chunks(tenant_id):
+            return False
+        return True
 
     async def send_message(
         self,
@@ -107,6 +148,8 @@ class ChatService:
         if not message:
             raise ValueError("message must not be empty")
 
+        start_total = time.perf_counter()
+
         conversation = await self._get_or_create_conversation(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -114,12 +157,20 @@ class ChatService:
         )
 
         # Build history from Redis short-term memory, falling back to DB if empty.
+        history_start = time.perf_counter()
         history_messages = await self._load_history_for_llm(conversation.id, tenant_id)
+        history_ms = int((time.perf_counter() - history_start) * 1000)
 
         # Optional RAG: retrieve relevant chunks for the current user message.
         rag_messages: list[ChatMessage] = []
-        if self._rag_enabled:
+        rag_decision_start = time.perf_counter()
+        use_rag = await self._should_use_rag(tenant_id=tenant_id, query=message)
+        rag_decision_ms = int((time.perf_counter() - rag_decision_start) * 1000)
+        rag_ms = 0
+        if use_rag:
+            rag_start = time.perf_counter()
             rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
+            rag_ms = int((time.perf_counter() - rag_start) * 1000)
 
         behavior_message = self._behavior_system_message()
         language_message = self._language_system_message(response_language)
@@ -141,7 +192,9 @@ class ChatService:
         llm_messages = self._apply_token_budget(combined_history, new_user_msg)
 
         # Call Azure OpenAI (no streaming), with its own timeout + retry handling
+        llm_start = time.perf_counter()
         result = await self._llm.generate_chat_completion(llm_messages)
+        llm_ms = int((time.perf_counter() - llm_start) * 1000)
 
         # Persist assistant message with usage + latency
         assist_msg_row = MessageModel(
@@ -165,6 +218,21 @@ class ChatService:
                 {"role": "user", "content": message},
                 {"role": "assistant", "content": result.completion_text},
             ],
+        )
+
+        total_ms = int((time.perf_counter() - start_total) * 1000)
+        logger.info(
+            "ChatService send_message timings",
+            extra={
+                "tenant_id": str(tenant_id),
+                "conversation_id": str(conversation.id),
+                "history_ms": history_ms,
+                "rag_decision_ms": rag_decision_ms,
+                "rag_used": use_rag,
+                "rag_ms": rag_ms,
+                "llm_ms": llm_ms,
+                "total_ms": total_ms,
+            },
         )
 
         return ChatServiceResult(
@@ -201,6 +269,8 @@ class ChatService:
         if not message:
             raise ValueError("message must not be empty")
 
+        start_total = time.perf_counter()
+
         conversation = await self._get_or_create_conversation(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -208,12 +278,20 @@ class ChatService:
         )
 
         # Build history from Redis short-term memory, falling back to DB if empty.
+        history_start = time.perf_counter()
         history_messages = await self._load_history_for_llm(conversation.id, tenant_id)
+        history_ms = int((time.perf_counter() - history_start) * 1000)
 
         # Optional RAG: retrieve relevant chunks for the current user message.
         rag_messages: list[ChatMessage] = []
-        if self._rag_enabled:
+        rag_decision_start = time.perf_counter()
+        use_rag = await self._should_use_rag(tenant_id=tenant_id, query=message)
+        rag_decision_ms = int((time.perf_counter() - rag_decision_start) * 1000)
+        rag_ms = 0
+        if use_rag:
+            rag_start = time.perf_counter()
             rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
+            rag_ms = int((time.perf_counter() - rag_start) * 1000)
 
         behavior_message = self._behavior_system_message()
         language_message = self._language_system_message(response_language)
@@ -238,6 +316,7 @@ class ChatService:
         full_text_parts: list[str] = []
         final_usage: TokenUsage | None = None
         final_model: str | None = None
+        first_token_ms: int | None = None
 
         async for chunk in self._llm.stream_chat_completion(llm_messages):
             if not isinstance(chunk, StreamChunk):
@@ -245,6 +324,8 @@ class ChatService:
 
             if chunk.delta:
                 full_text_parts.append(chunk.delta)
+                if first_token_ms is None:
+                    first_token_ms = int((time.perf_counter() - start) * 1000)
                 # Yield raw token text; API layer will wrap as SSE.
                 yield chunk.delta
 
@@ -285,6 +366,22 @@ class ChatService:
 
         if on_complete is not None:
             await on_complete(final_usage)
+
+        total_ms = int((time.perf_counter() - start_total) * 1000)
+        logger.info(
+            "ChatService stream_message timings",
+            extra={
+                "tenant_id": str(tenant_id),
+                "conversation_id": str(conversation.id),
+                "history_ms": history_ms,
+                "rag_decision_ms": rag_decision_ms,
+                "rag_used": use_rag,
+                "rag_ms": rag_ms,
+                "ttft_ms": first_token_ms,
+                "llm_stream_ms": latency_ms,
+                "total_ms": total_ms,
+            },
+        )
 
     async def delete_conversation(
         self,
@@ -419,8 +516,8 @@ class ChatService:
             )
             # Signal to the model that no document context was found (RAG-first: avoid pretending general knowledge is from docs).
             no_context_msg = (
-                "No relevant passages were found in the user's uploaded documents for this query. "
-                "You may answer from general knowledge if appropriate, or say you couldn't find that in their documents."
+                "No relevant passages were found in the user's documents. "
+                "Answer from general knowledge if appropriate, or say it's not in their documents."
             )
             return [ChatMessage(role="system", content=no_context_msg)]
 
@@ -449,11 +546,11 @@ class ChatService:
             context_lines.append(f"[Chunk {idx}]\n{text.strip()}\n")
 
         system_content = (
-            "The following context is from the user's uploaded documents. You are a RAG-based assistant: "
-            "if the context contains information relevant to the user's question, you MUST base your answer on it. "
-            "Do not say you don't have that information or suggest web search when the context below answers the question. "
-            "Answer concisely from the context. Only use general knowledge when the context is clearly irrelevant or insufficient; then say so briefly.\n\n"
+            "Use ONLY the context below if it is relevant to the user's question. "
+            "If the context is insufficient, say so briefly and answer from general knowledge.\n\n"
+            "[CONTEXT]\n"
             + "\n".join(context_lines)
+            + "\n[/CONTEXT]"
         )
 
         logger.info(

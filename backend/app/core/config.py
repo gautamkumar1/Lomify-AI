@@ -22,19 +22,40 @@ class Settings(BaseSettings):
         description="Comma-separated CORS allowed origins (e.g. frontend URL when deployed)",
     )
 
-    # Database
-    database_url: str = Field(
-        default="postgresql+asyncpg://localhost/lomex_ai",
-        description="PostgreSQL connection URL",
+    # Database — DATABASE_URL or build from DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+    database_url: str | None = Field(default=None, description="PostgreSQL connection URL (preferred)")
+    db_host: str = Field(default="localhost", description="DB host (used if DATABASE_URL not set)")
+    db_port: int = Field(default=5432, description="DB port")
+    db_name: str = Field(default="lomex_ai", description="DB name")
+    db_user: str = Field(default="lomexai", description="DB user")
+    db_password: str = Field(default="", description="DB password")
+
+    @property
+    def resolved_database_url(self) -> str:
+        if self.database_url:
+            return self.database_url
+        return (
+            f"postgresql+asyncpg://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+        )
+    skip_db_create_all: bool = Field(
+        default=False,
+        description="If True, do not run Base.metadata.create_all at startup (use Alembic migrations only; set for Azure/managed DB)",
     )
 
-    # Redis
+    # Redis — REDIS_URL (full URL with rediss:// and password) overrides host/port/db
+    redis_url_override: str | None = Field(
+        default=None,
+        alias="REDIS_URL",
+        description="Full Redis URL (e.g. rediss://:password@host:6380/0 for Azure); overrides host/port/db",
+    )
     redis_host: str = Field(default="localhost", description="Redis host")
     redis_port: int = Field(default=6379, description="Redis port")
     redis_db: int = Field(default=0, description="Redis DB number")
 
     @property
     def redis_url(self) -> str:
+        if self.redis_url_override:
+            return self.redis_url_override
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
     # Auth — JWT & cookies
@@ -77,6 +98,42 @@ class Settings(BaseSettings):
     azure_openai_api_version: str = Field(
         default="2024-02-15-preview",
         description="API version",
+    )
+    azure_openai_max_tokens: int = Field(
+        default=512,
+        ge=1,
+        le=128000,
+        description="Max completion tokens per chat request; caps response length and can reduce latency.",
+    )
+    rag_timeout_seconds: float = Field(
+        default=1.5,
+        ge=0,
+        description="RAG retrieval timeout in seconds; 0 = no timeout. On timeout, proceed without document context.",
+    )
+
+    # Azure AI Search (RAG) — index name and endpoint/key for document search
+    azure_search_endpoint: str = Field(
+        default="",
+        description="Azure AI Search endpoint URL (e.g. https://<name>.search.windows.net)",
+    )
+    azure_search_api_key: str = Field(default="", description="Azure AI Search primary admin key")
+    azure_search_index_name: str = Field(
+        default="lomex-docs",
+        description="Azure AI Search index name (e.g. lomex-docs); must match index created in Azure",
+    )
+    azure_search_indexer_name: str = Field(
+        default="lomex-docs-indexer",
+        description="Azure AI Search indexer name for on-demand run after upload (optional)",
+    )
+
+    # Azure Blob Storage — container for document uploads (indexer reads from here)
+    azure_storage_connection_string: str = Field(
+        default="",
+        description="Azure Storage connection string (DefaultEndpointsProtocol=...;AccountName=...;AccountKey=...)",
+    )
+    azure_storage_container_documents: str = Field(
+        default="documents",
+        description="Blob container name for document uploads; must exist in storage account",
     )
 
     # Token budget: per-tenant monthly limit (prompt + completion)

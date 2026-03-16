@@ -7,8 +7,10 @@ env/
 
 # Environment files (do NOT commit real secrets)
 .env
+.env-docker
 .env.*
 !.env.example
+!.env.azure.example
 
 # Python cache/bytecode
 __pycache__/

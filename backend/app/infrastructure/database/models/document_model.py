@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -10,9 +10,10 @@ from app.infrastructure.database.base import Base
 
 
 class DocumentStatus(str, Enum):
-    """Document processing state for async pipeline."""
+    """Document processing state (async pipeline or Azure indexer)."""
 
     PENDING = "PENDING"
+    INDEXING = "INDEXING"  # Uploaded to Blob; waiting for Azure Search indexer
     PROCESSING = "PROCESSING"
     READY = "READY"
     FAILED = "FAILED"
@@ -48,6 +49,8 @@ class DocumentModel(Base):
         default=DocumentStatus.PENDING.value,
         server_default=DocumentStatus.PENDING.value,
     )
+    blob_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

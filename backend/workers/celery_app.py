@@ -18,7 +18,6 @@ app = Celery(
     backend=settings.redis_url,
     include=[
         "workers.tasks.embedding_task",
-        "workers.tasks.document_pipeline_task",
         "workers.tasks.transcription_task",
         "workers.tasks.summarization_task",
         "workers.tasks.audit_retention_task",
@@ -39,6 +38,16 @@ app.conf.update(
     task_time_limit=600,
     task_soft_time_limit=540,
 )
+
+# Audit retention: run daily. To use Beat, run: celery -A workers.celery_app worker -l info -B
+# (same process) or a separate: celery -A workers.celery_app beat -l info
+app.conf.beat_schedule = {
+    "audit-retention-daily": {
+        "task": "workers.tasks.audit_retention_task.run_audit_retention_task",
+        "schedule": 86400.0,  # every 24 hours (seconds)
+        "options": {"queue": "celery"},
+    },
+}
 
 # Structured logging: ensure structlog is configured for worker context
 def _configure_worker_logging(*args: Any, **kwargs: Any) -> None:

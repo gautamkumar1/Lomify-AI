@@ -169,7 +169,7 @@ async def post_chat_stream(
 
     async def event_generator():
         try:
-            async for token in service.stream_message(
+            async for item in service.stream_message(
                 user_id=current_user.id,
                 tenant_id=current_user.tenant_id,
                 message=body.message,
@@ -177,7 +177,10 @@ async def post_chat_stream(
                 on_complete=on_complete,
                 response_language=response_language,
             ):
-                yield _sse_event({"delta": token})
+                if isinstance(item, dict):
+                    yield _sse_event(item, event="meta")
+                else:
+                    yield _sse_event({"delta": item})
         except ValueError as e:
             payload = {"code": "validation_error", "message": str(e)}
             yield _sse_event(payload, event="error")

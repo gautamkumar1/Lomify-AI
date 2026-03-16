@@ -1,0 +1,27 @@
+# Docker Compose for Azure: backend + Celery only (use Azure Postgres, Redis, etc.)
+# Usage: copy .env.azure.example to .env-docker, fill in values, then:
+#   docker compose -f docker-compose.azure.yml --env-file .env-docker up -d
+# Or build and push image to ACR, then deploy to Container Apps with the same env.
+
+services:
+  backend:
+    build: .
+    image: lomex-backend:latest
+    container_name: lomex_ai_backend
+    restart: unless-stopped
+    ports:
+      - "5030:5000"
+    env_file:
+      - .env-docker
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5000"]
+
+  celery:
+    build: .
+    image: lomex-backend:latest
+    container_name: lomex_ai_celery
+    restart: unless-stopped
+    env_file:
+      - .env-docker
+    command: ["celery", "-A", "workers.celery_app", "worker", "-l", "info"]
+    depends_on:
+      - backend

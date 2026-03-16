@@ -1,25 +1,25 @@
 from __future__ import annotations
 
-import base64
 import logging
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field, conint
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
+from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
+from app.infrastructure.azure_search_service import run_indexer
+from app.infrastructure.blob_storage import delete_document as blob_delete_document
+from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 from app.infrastructure.database.context import set_request_tenant_id
-from app.infrastructure.database.models.document_chunk_model import DocumentChunkModel
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.llm.errors import AzureOpenAIError
-from app.orchestration.document_service import DocumentIngestionError, DocumentService
 from app.orchestration.retrieval_service import RetrievalService
-from workers.tasks.document_pipeline_task import run_document_ingestion_task
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 class DocumentUploadResponse(BaseModel):
     document_id: UUID
-    status: str = DocumentStatus.PENDING.value
+    status: str = DocumentStatus.INDEXING.value
 
 
 class DocumentItem(BaseModel):
@@ -54,7 +54,7 @@ class DocumentSearchRequest(BaseModel):
 
 class DocumentSearchResultItem(BaseModel):
     document_id: UUID
-    chunk_id: UUID
+    chunk_id: str  # Azure Search document id
     chunk_index: int
     content: str
     score: float
@@ -80,7 +80,7 @@ async def upload_document(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
-    """Upload a document, enqueue background ingestion (extract, chunk, embed), and return document id. Chunks are 0 until the worker completes."""
+    """Upload a document to Azure Blob; Azure AI Search indexer will chunk and embed. Returns document id and status INDEXING."""
     try:
         content = await file.read()
     except Exception:
@@ -101,24 +101,38 @@ async def upload_document(
         user_id=current_user.id,
         filename=file.filename or "upload",
         content_type=file.content_type or "application/octet-stream",
-        status=DocumentStatus.PENDING.value,
+        status=DocumentStatus.INDEXING.value,
+        blob_path=None,
+        chunk_count=0,
     )
     session.add(doc)
     await session.flush()
 
-    file_content_base64 = base64.b64encode(content).decode("ascii")
-    run_document_ingestion_task.delay(
-        document_id=str(doc.id),
-        file_content_base64=file_content_base64,
-        filename=file.filename or "upload",
-        content_type=file.content_type or "application/octet-stream",
-        tenant_id=str(current_user.tenant_id),
-        user_id=str(current_user.id),
-    )
+    try:
+        blob_path = upload_document_to_blob(
+            tenant_id=current_user.tenant_id,
+            document_id=doc.id,
+            filename=file.filename or "upload",
+            content=content,
+            content_type=file.content_type or "application/octet-stream",
+        )
+    except Exception as e:
+        logger.exception("Blob upload failed for document %s", doc.id)
+        doc.status = DocumentStatus.FAILED.value
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "blob_upload_failed", "message": "Failed to upload file to storage"},
+        ) from e
+
+    doc.blob_path = blob_path
+    await session.commit()
+
+    run_indexer()
 
     logger.info(
-        "Document upload enqueued",
-        extra={"document_id": str(doc.id), "tenant_id": str(current_user.tenant_id)},
+        "Document uploaded to Blob",
+        extra={"document_id": str(doc.id), "tenant_id": str(current_user.tenant_id), "blob_path": blob_path},
     )
     ip, user_agent = _client_info(request)
     audit_log(
@@ -133,7 +147,7 @@ async def upload_document(
             user_agent=user_agent,
         )
     )
-    return DocumentUploadResponse(document_id=doc.id, status=DocumentStatus.PENDING.value)
+    return DocumentUploadResponse(document_id=doc.id, status=DocumentStatus.INDEXING.value)
 
 
 @router.get(
@@ -144,47 +158,27 @@ async def list_documents(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
 ) -> DocumentsListResponse:
-    """Return all documents for the current tenant with chunk counts."""
-    # Ensure RLS context is set for this session as well.
+    """Return all documents for the current tenant (chunk_count from DocumentModel; Azure indexer may update it separately)."""
     await set_request_tenant_id(session, current_user.tenant_id)
 
     stmt = (
-        select(
-            DocumentModel.id,
-            DocumentModel.filename,
-            DocumentModel.content_type,
-            DocumentModel.status,
-            DocumentModel.created_at,
-            func.count(DocumentChunkModel.id).label("chunk_count"),
-        )
-        .join(
-            DocumentChunkModel,
-            DocumentChunkModel.document_id == DocumentModel.id,
-            isouter=True,
-        )
+        select(DocumentModel)
         .where(DocumentModel.tenant_id == current_user.tenant_id)
-        .group_by(
-            DocumentModel.id,
-            DocumentModel.filename,
-            DocumentModel.content_type,
-            DocumentModel.status,
-            DocumentModel.created_at,
-        )
         .order_by(DocumentModel.created_at.desc())
     )
     result = await session.execute(stmt)
-    rows = result.all()
+    rows = result.scalars().all()
 
     documents = [
         DocumentItem(
-            id=row.id,
-            filename=row.filename,
-            content_type=row.content_type,
-            status=row.status,
-            created_at=row.created_at.isoformat(),
-            chunk_count=row.chunk_count or 0,
+            id=doc.id,
+            filename=doc.filename,
+            content_type=doc.content_type,
+            status=doc.status,
+            created_at=doc.created_at.isoformat(),
+            chunk_count=doc.chunk_count or 0,
         )
-        for row in rows
+        for doc in rows
     ]
     return DocumentsListResponse(documents=documents)
 
@@ -199,7 +193,7 @@ async def delete_document(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
 ) -> None:
-    """Delete a document and its chunks. Only documents belonging to the current tenant can be deleted."""
+    """Delete a document: remove from Blob, delete chunks in Azure Search, then delete DB row."""
     ip, user_agent = _client_info(request)
     await set_request_tenant_id(session, current_user.tenant_id)
     result = await session.execute(
@@ -227,7 +221,17 @@ async def delete_document(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "document_not_found", "message": "Document not found"},
         )
+    if doc.blob_path:
+        try:
+            blob_delete_document(doc.blob_path)
+        except Exception as e:
+            logger.warning("Blob delete failed for %s: %s", doc.blob_path, e)
+    try:
+        search_delete_chunks(str(doc.id))
+    except Exception as e:
+        logger.warning("Azure Search delete chunks failed for document %s: %s", doc.id, e)
     await session.delete(doc)
+    await session.commit()
     audit_log(
         AuditEvent(
             action="document_delete",
@@ -283,15 +287,22 @@ async def search_documents(
             detail={"code": "internal_error", "message": "Unexpected error during document search"},
         ) from e
 
-    results = [
-        DocumentSearchResultItem(
-            document_id=chunk.document_id,
-            chunk_id=chunk.id,
-            chunk_index=chunk.chunk_index,
-            content=chunk.content,
-            score=chunk.similarity_score,
+    results = []
+    for chunk in chunks:
+        if not chunk.document_id:
+            continue
+        try:
+            doc_uuid = UUID(chunk.document_id)
+        except ValueError:
+            continue
+        results.append(
+            DocumentSearchResultItem(
+                document_id=doc_uuid,
+                chunk_id=chunk.id,
+                chunk_index=chunk.chunk_index,
+                content=chunk.content,
+                score=chunk.similarity_score,
+            )
         )
-        for chunk in chunks
-    ]
     return DocumentSearchResponse(results=results)
 

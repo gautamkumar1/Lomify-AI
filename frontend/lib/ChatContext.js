@@ -119,6 +119,35 @@ function parseStreamError(data) {
   return data
 }
 
+const STREAM_BATCH_MS = 60
+
+/** Batch stream deltas and flush to state every STREAM_BATCH_MS for smoother GPT-like streaming. */
+function createDeltaBatcher(getConvId, appendToLastAssistantMessage) {
+  let buffer = ''
+  let timeoutId = null
+  const flush = () => {
+    if (timeoutId != null) {
+      clearTimeout(timeoutId)
+      timeoutId = null
+    }
+    if (buffer !== '') {
+      const id = typeof getConvId === 'function' ? getConvId() : getConvId
+      if (id) appendToLastAssistantMessage(id, buffer)
+      buffer = ''
+    }
+  }
+  return {
+    push(delta) {
+      if (delta === '') return
+      buffer += delta
+      if (timeoutId == null) {
+        timeoutId = setTimeout(flush, STREAM_BATCH_MS)
+      }
+    },
+    flush,
+  }
+}
+
 // ─── Session factory ──────────────────────────────────────────────────────────
 
 function makeSession(id, overrides = {}) {
@@ -255,47 +284,96 @@ export function ChatProvider({ children }) {
       created_at: new Date().toISOString(),
     }
 
-    // ── New conversation ──────────────────────────────────────────────────
+    // ── New conversation: use stream and get conversation_id from first SSE meta event ──
     if (!activeChatId) {
       const tempId    = `temp-${Date.now()}`
       const title     = trimmed.length > 45 ? trimmed.slice(0, 45) + '…' : trimmed
       const createdAt = new Date().toISOString()
+      const placeholderId = `a-${Date.now()}`
 
       setSessions((prev) => ({
-        [tempId]: makeSession(tempId, { title, createdAt, messages: [userMsg], isLoading: true, hydrated: true }),
+        [tempId]: makeSession(tempId, {
+          title,
+          createdAt,
+          messages: [
+            userMsg,
+            { id: placeholderId, role: 'assistant', content: '', created_at: new Date().toISOString() },
+          ],
+          isStreaming: true,
+          hydrated:    true,
+        }),
         ...prev,
       }))
       setActiveChatId(tempId)
 
+      streamControllers.current[tempId]?.abort()
+      const controller = new AbortController()
+      streamControllers.current[tempId] = controller
+
       try {
-        const result = await dispatch(
-          apiSlice.endpoints.postChat.initiate({ message: trimmed, language: i18n.language })
-        )
-        if (result.error) throw new Error(result.error.data?.detail || 'Chat request failed')
+        const res = await fetch(`${API_BASE}/chat/stream`, {
+          method:  'POST',
+          headers: getAuthHeaders(),
+          body:    JSON.stringify({ conversation_id: null, message: trimmed, language: i18n.language }),
+          signal:  controller.signal,
+        })
+        if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
-        const { conversation_id: realId, message: reply } = result.data
-
-        const assistantMsg = {
-          id:         `a-${Date.now()}`,
-          role:       'assistant',
-          content:    reply,
-          created_at: new Date().toISOString(),
+        let currentConvId = tempId
+        const batcher = createDeltaBatcher(() => currentConvId, appendToLastAssistantMessage)
+        for await (const evt of readSSEStream(res)) {
+          if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
+          if (evt.event === 'meta') {
+            try {
+              const data = JSON.parse(evt.data || '{}')
+              const realId = data.conversation_id
+              if (realId) {
+                batcher.flush()
+                setSessions((prev) => {
+                  const temp = prev[tempId]
+                  if (!temp) return prev
+                  const next = { ...prev }
+                  delete next[tempId]
+                  next[realId] = { ...temp, id: realId }
+                  return next
+                })
+                setActiveChatId(realId)
+                pushRecentId(realId)
+                streamControllers.current[realId] = streamControllers.current[tempId]
+                delete streamControllers.current[tempId]
+                currentConvId = realId
+              }
+            } catch (_) { /* ignore meta parse errors */ }
+            continue
+          }
+          if (evt.event && evt.event !== 'message') continue
+          const delta = parseStreamDelta(evt.data)
+          if (delta !== '') batcher.push(delta)
         }
-
+        batcher.flush()
+        patchSession(currentConvId, { isStreaming: false })
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          patchSession(currentConvId || tempId, { isStreaming: false })
+          return
+        }
         setSessions((prev) => {
-          const temp = prev[tempId]
-          if (!temp) return prev
+          const key = currentConvId || tempId
+          const sess = prev[key]
+          if (!sess) return prev
           const next = { ...prev }
-          delete next[tempId]
-          next[realId] = { ...temp, id: realId, messages: [...temp.messages, assistantMsg], isLoading: false }
+          next[key] = {
+            ...sess,
+            messages:    sess.messages.filter((m) => m.id !== placeholderId),
+            isStreaming: false,
+            error:       null,
+          }
           return next
         })
-
-        setActiveChatId(realId)
-        pushRecentId(realId)
-      } catch (err) {
-        patchSession(tempId, { isLoading: false, error: null })
         errorFromAPI(err, 'CHAT_REQUEST_FAILED')
+      } finally {
+        delete streamControllers.current[tempId]
+        if (currentConvId !== tempId) delete streamControllers.current[currentConvId]
       }
       return
     }
@@ -335,13 +413,14 @@ export function ChatProvider({ children }) {
       })
       if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
+      const batcher = createDeltaBatcher(conversationId, appendToLastAssistantMessage)
       for await (const evt of readSSEStream(res)) {
         if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
         if (evt.event && evt.event !== 'message') continue
         const delta = parseStreamDelta(evt.data)
-        if (delta !== '') appendToLastAssistantMessage(conversationId, delta)
+        if (delta !== '') batcher.push(delta)
       }
-
+      batcher.flush()
       patchSession(conversationId, { isStreaming: false })
     } catch (err) {
       if (err.name === 'AbortError') {

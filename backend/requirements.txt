@@ -1,58 +1,49 @@
+# Lomex AI backend — only packages actually used in app/ and workers/
+# Optional (add if needed): flower (Celery UI), azure-storage-blob, openai-whisper, pyannote.audio
+# Core API & server
 fastapi
 uvicorn[standard]
 python-multipart
+
+# Database
 asyncpg
 sqlalchemy[asyncio]
 alembic
 pgvector
 psycopg2-binary
+
+# Cache & tasks
 redis
-aioredis
 celery
 celery[redis]
-flower
+
+# Auth
 python-jose[cryptography]
 bcrypt>=4.0,<5
 PyJWT
-azure-storage-blob
-azure-identity
-azure-monitor-opentelemetry
-azure-monitor-opentelemetry-exporter
-opencensus-ext-azure
+
+# Azure OpenAI (chat + embeddings)
 openai
 tiktoken
-langchain
-langchain-openai
-langchain-community
-langchain-text-splitters
-sentence-transformers
-rank-bm25
-unstructured[all-docs]
-marker-pdf
+
+# Document extraction (PDF, DOCX)
 pypdf
 python-docx
-python-pptx
-openpyxl
-beautifulsoup4
-lxml
-httpx
-aiohttp
-openai-whisper
-pyannote.audio
-pydub
-soundfile
-opentelemetry-sdk
-opentelemetry-instrumentation-fastapi
-opentelemetry-instrumentation-sqlalchemy
-opentelemetry-instrumentation-redis
+
+# Logging & monitoring
 structlog
 sentry-sdk[fastapi]
+
+# Config & validation
 pydantic
 pydantic-settings
 email-validator
 python-dotenv
-tenacity
-cachetools
-orjson
-pendulum
-shortuuid
+
+# OpenTelemetry (optional; set OTEL_ENABLED=true)
+opentelemetry-sdk
+opentelemetry-instrumentation-fastapi
+
+# Azure Blob + AI Search (RAG indexer flow)
+azure-search-documents
+azure-storage-blob

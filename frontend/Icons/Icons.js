@@ -107,7 +107,7 @@ export const LomexAILogo = ({ size = 28, className = "shrink-0" }) => (
       strokeWidth="2.2"
       strokeLinecap="round"
       opacity="0.9"
-    />
+  />
     <circle cx="16" cy="15.5" r="1.8" className="lomex-fill" opacity="0.85" />
   </svg>
 );

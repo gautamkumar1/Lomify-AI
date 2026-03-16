@@ -75,6 +75,7 @@ class AzureOpenAIService:
         self._embedding_deployment = settings.azure_openai_embedding_deployment or self._deployment
         self._api_version = api_version or settings.azure_openai_api_version
         self._timeout = timeout_seconds
+        self._max_tokens = settings.azure_openai_max_tokens
         self._client: AsyncAzureOpenAI | None = None
 
     def _get_client(self) -> AsyncAzureOpenAI:
@@ -100,6 +101,7 @@ class AzureOpenAIService:
                     self._get_client().chat.completions.create(
                         model=self._deployment,
                         messages=body,
+                        max_completion_tokens=self._max_tokens,
                     ),
                     timeout=float(self._timeout),
                 )
@@ -159,6 +161,7 @@ class AzureOpenAIService:
                 model=self._deployment,
                 messages=body,
                 stream=True,
+                max_completion_tokens=self._max_tokens,
             )
         except Exception as e:  # pragma: no cover - network/config errors
             raise _map_error(e)
@@ -222,6 +225,7 @@ class AzureOpenAIService:
                         model=self._deployment,
                         messages=body,
                         stream=True,
+                        max_completion_tokens=self._max_tokens,
                     ),
                     timeout=float(self._timeout),
                 )

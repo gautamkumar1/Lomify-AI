@@ -20,7 +20,7 @@ from app.infrastructure.database.models import (  # noqa: F401 — register with
 logger = logging.getLogger(__name__)
 
 _settings = get_settings()
-url = _settings.database_url
+url = _settings.resolved_database_url
 if url.startswith("postgresql://") and "+asyncpg" not in url:
     url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
 
@@ -92,6 +92,9 @@ async def verify_connection() -> None:
 
 
 async def init_db() -> None:
-    """Create tables (for dev; use Alembic in production). Call verify_connection() at startup first."""
+    """Create tables (for dev). Skip if skip_db_create_all=True (use Alembic only, e.g. Azure)."""
+    if get_settings().skip_db_create_all:
+        logger.info("Skipping create_all (SKIP_DB_CREATE_ALL=true); schema must exist via migrations.")
+        return
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

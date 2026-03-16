@@ -1,0 +1,27 @@
+# Docker/Azure image — same as requirements.txt (slim, no optional/heavy deps)
+fastapi
+uvicorn[standard]
+python-multipart
+asyncpg
+sqlalchemy[asyncio]
+alembic
+pgvector
+psycopg2-binary
+redis
+celery
+celery[redis]
+python-jose[cryptography]
+bcrypt>=4.0,<5
+PyJWT
+openai
+tiktoken
+pypdf
+python-docx
+structlog
+sentry-sdk[fastapi]
+pydantic
+pydantic-settings
+email-validator
+python-dotenv
+opentelemetry-sdk
+opentelemetry-instrumentation-fastapi

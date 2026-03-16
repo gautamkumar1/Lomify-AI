@@ -1,16 +1,13 @@
-"""RetrievalService: vector similarity search over document chunks (pgvector). No Redis."""
+"""RetrievalService: semantic search over document chunks via Azure AI Search."""
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.database.context import set_request_tenant_id
-from app.llm.azure_openai_service import AzureOpenAIService
-from app.llm.errors import AzureOpenAIError
+from app.infrastructure.azure_search_service import search as azure_search
 
 logger = logging.getLogger(__name__)
 
@@ -19,26 +16,26 @@ DEFAULT_TOP_K = 5
 
 @dataclass
 class RetrievedChunk:
-    """A single chunk returned from vector retrieval."""
+    """A single chunk returned from Azure AI Search retrieval."""
 
-    id: UUID
-    document_id: UUID
+    id: str  # Search document id (e.g. document_id + chunk_index)
+    document_id: str  # UUID string from index
     content: str
     chunk_index: int
-    similarity_score: float  # 1 - cosine_distance (higher = more similar)
+    similarity_score: float
 
 
 class RetrievalService:
-    """Retrieve relevant document chunks by query embedding and cosine similarity (pgvector)."""
+    """Retrieve relevant document chunks via Azure AI Search (no pgvector/session)."""
 
     def __init__(
         self,
-        session: AsyncSession,
+        session: AsyncSession | None = None,
         *,
-        llm_service: AzureOpenAIService | None = None,
+        llm_service: object = None,
     ) -> None:
         self._session = session
-        self._llm = llm_service or AzureOpenAIService()
+        # llm_service unused; Azure Search handles search (optional vector later)
 
     async def retrieve_relevant_chunks(
         self,
@@ -47,54 +44,33 @@ class RetrievalService:
         top_k: int = DEFAULT_TOP_K,
     ) -> list[RetrievedChunk]:
         """
-        Generate query embedding, run cosine similarity search in pgvector, filter by tenant_id.
-        Returns top_k chunks; logs similarity scores. Uses ivfflat index (vector_cosine_ops).
+        Search Azure AI Search for tenant-scoped chunks; return top_k results.
         """
         if not query or not query.strip():
             return []
 
         top_k = max(1, min(top_k, 100))
-
-        try:
-            query_embedding = await self._llm.generate_embedding(query.strip())
-        except AzureOpenAIError as e:
-            logger.warning("Retrieval embedding failed: %s", e)
-            raise
-
-        await set_request_tenant_id(self._session, tenant_id)
-
-        # pgvector cosine distance operator <=> uses vector_cosine_ops.
-        # distance = 1 - cosine_similarity; we return similarity = 1 - distance.
-        vector_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
-        stmt = text("""
-            SELECT id, document_id, content, chunk_index,
-                   1 - (embedding <=> CAST(:qv AS vector)) AS similarity
-            FROM document_chunks
-            WHERE tenant_id = :tid AND embedding IS NOT NULL
-            ORDER BY embedding <=> CAST(:qv AS vector)
-            LIMIT :k
-        """)
-        result = await self._session.execute(
-            stmt,
-            {"qv": vector_str, "tid": str(tenant_id), "k": top_k},
+        hits = azure_search(
+            query_text=query.strip(),
+            tenant_id=str(tenant_id),
+            top_k=top_k,
         )
-        rows = result.mappings().all()
 
         out: list[RetrievedChunk] = []
-        for row in rows:
+        for h in hits:
             chunk = RetrievedChunk(
-                id=row["id"],
-                document_id=row["document_id"],
-                content=row["content"],
-                chunk_index=row["chunk_index"],
-                similarity_score=float(row["similarity"]),
+                id=str(h.get("id") or ""),
+                document_id=str(h.get("document_id") or ""),
+                content=h.get("content") or "",
+                chunk_index=int(h.get("chunk_index") or 0),
+                similarity_score=float(h.get("score") or 0.0),
             )
             out.append(chunk)
             logger.debug(
                 "Retrieval chunk score",
                 extra={
-                    "chunk_id": str(chunk.id),
-                    "document_id": str(chunk.document_id),
+                    "chunk_id": chunk.id,
+                    "document_id": chunk.document_id,
                     "chunk_index": chunk.chunk_index,
                     "similarity_score": round(chunk.similarity_score, 4),
                 },

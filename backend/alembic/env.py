@@ -26,7 +26,7 @@ target_metadata = Base.metadata
 
 def _get_sync_url() -> str:
     """Return sync database URL for Alembic (psycopg2)."""
-    url = get_settings().database_url
+    url = get_settings().resolved_database_url
     if "+asyncpg" in url:
         url = url.replace("postgresql+asyncpg://", "postgresql://", 1)
     return url
