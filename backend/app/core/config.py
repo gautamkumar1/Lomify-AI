@@ -90,7 +90,18 @@ class Settings(BaseSettings):
     # Azure OpenAI
     azure_openai_endpoint: str = Field(default="", description="Azure OpenAI endpoint")
     azure_openai_api_key: str = Field(default="", description="Azure OpenAI API key")
-    azure_openai_deployment: str = Field(default="gpt-5-mini", description="Chat/completions deployment name")
+    # Backwards-compatible primary chat deployment name. In new setups, prefer
+    # configuring azure_openai_fast_deployment / azure_openai_heavy_deployment.
+    azure_openai_deployment: str = Field(default="gpt-4o-mini", description="Chat/completions deployment name")
+    azure_openai_fast_deployment: str | None = Field(
+        default=None,
+        description="Fast, low-latency chat deployment (e.g. gpt-fast-chat / gpt-4o-mini). "
+        "When set, ChatService will route simple queries here by default.",
+    )
+    azure_openai_heavy_deployment: str | None = Field(
+        default=None,
+        description="Heavier, higher-quality chat deployment (e.g. gpt-5-mini) used for complex/RAG-heavy queries.",
+    )
     azure_openai_embedding_deployment: str = Field(
         default="text-embedding-3-large",
         description="Embeddings deployment name",
@@ -100,7 +111,7 @@ class Settings(BaseSettings):
         description="API version",
     )
     azure_openai_max_tokens: int = Field(
-        default=512,
+        default=2048,
         ge=1,
         le=128000,
         description="Max completion tokens per chat request; caps response length and can reduce latency.",

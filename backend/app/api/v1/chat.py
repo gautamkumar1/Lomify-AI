@@ -33,9 +33,12 @@ _ALLOWED_RESPONSE_LANGUAGES = {"en", "sv"}
 
 
 class ChatRequest(BaseModel):
-    conversation_id: UUID | None = Field(
+    conversation_id: str | None = Field(
         default=None,
-        description="Existing conversation ID; omit to start a new one",
+        description=(
+            "Existing conversation ID as UUID. "
+            "If a non-UUID temporary ID is provided, it will be ignored and a new conversation will be created."
+        ),
     )
     message: str = Field(..., min_length=1, description="User message content")
     language: str | None = Field(
@@ -51,6 +54,22 @@ class ChatResponse(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: dict
+
+
+def _normalize_conversation_id(raw_id: str | None) -> UUID | None:
+    """
+    Convert a raw conversation_id value from the client into a UUID, or None.
+
+    Frontend may send temporary non-UUID IDs (e.g. 'temp-...') before a real
+    conversation has been created. In that case we treat the value as if no
+    conversation_id was provided so that a new conversation is created.
+    """
+    if raw_id is None or not str(raw_id).strip():
+        return None
+    try:
+        return UUID(str(raw_id))
+    except ValueError:
+        return None
 
 
 @router.post(
@@ -85,13 +104,14 @@ async def post_chat(
             ) from e
 
     response_language = body.language if body.language in _ALLOWED_RESPONSE_LANGUAGES else None
+    conversation_id = _normalize_conversation_id(body.conversation_id)
     service = ChatService(session=session)
     try:
         result: ChatServiceResult = await service.send_message(
             user_id=current_user.id,
             tenant_id=current_user.tenant_id,
             message=body.message,
-            conversation_id=body.conversation_id,
+            conversation_id=conversation_id,
             response_language=response_language,
         )
     except ValueError as e:
@@ -154,6 +174,7 @@ async def post_chat_stream(
             ) from e
 
     response_language = body.language if body.language in _ALLOWED_RESPONSE_LANGUAGES else None
+    conversation_id = _normalize_conversation_id(body.conversation_id)
     service = ChatService(session=session)
     tenant_str = str(current_user.tenant_id)
 
@@ -173,7 +194,7 @@ async def post_chat_stream(
                 user_id=current_user.id,
                 tenant_id=current_user.tenant_id,
                 message=body.message,
-                conversation_id=body.conversation_id,
+                conversation_id=conversation_id,
                 on_complete=on_complete,
                 response_language=response_language,
             ):

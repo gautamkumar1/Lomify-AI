@@ -2,9 +2,17 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import Cookies from "js-cookie";
 import { getAuthCookieOptions, getRefreshCookieOptions } from "./cookieOptions";
 
+const apiRoot = (process.env.NEXT_PUBLIC_API_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
+
+// Support either:
+// - NEXT_PUBLIC_API_URL=https://host (recommended)
+// - NEXT_PUBLIC_API_URL=https://host/api/v1 (legacy)
+const baseUrl = apiRoot.endsWith("/api/v1") ? apiRoot : `${apiRoot}/api/v1`;
+
 const baseQuery = fetchBaseQuery({
-  baseUrl:
-    `${process.env.NEXT_PUBLIC_API_URL}/api/v1`,
+  baseUrl,
   prepareHeaders: (headers) => {
     const token = Cookies.get("access_token");
 

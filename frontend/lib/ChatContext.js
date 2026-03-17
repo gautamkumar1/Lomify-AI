@@ -8,15 +8,23 @@ import Cookies from 'js-cookie'
 import i18n from './i18n'
 import { showError, errorFromAPI } from './toast'
 
-const API_BASE =
-  `${process.env.NEXT_PUBLIC_API_URL}/api/v1` ||
-  'http://116.202.210.102:5030/api/v1'
+const _apiRoot = (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '')
+if (!_apiRoot) {
+  throw new Error('NEXT_PUBLIC_API_URL is required (e.g. https://<backend-host>)')
+}
+const API_BASE = (_apiRoot.endsWith('/api/v1') ? _apiRoot : `${_apiRoot}/api/v1`)
 
 const MAX_RECENT = 5
 const SS_ACTIVE  = 'active_conversation_id'
 const SS_RECENT  = 'recent_conversation_ids'
 
 // ─── sessionStorage helpers ───────────────────────────────────────────────────
+
+function isUUID(value) {
+  if (!value || typeof value !== 'string') return false
+  // Simple RFC 4122 UUID v4-style check; backend will do full validation
+  return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value)
+}
 
 function ssGet(key)        { try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null } }
 function ssSet(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)) } catch {} }
@@ -187,15 +195,18 @@ export function ChatProvider({ children }) {
     if (recentIds.length > 0) {
       setSessions((prev) => {
         const next = { ...prev }
-        recentIds.forEach((id) => { if (!next[id]) next[id] = makeSession(id) })
+        recentIds.forEach((id) => {
+          // Only hydrate real conversations in memory; temp IDs are UI-only
+          if (isUUID(id) && !next[id]) next[id] = makeSession(id)
+        })
         return next
       })
     }
 
     // Hydrate the active conversation so messages are ready on load
-    if (activeId) hydrate(activeId)
+    if (activeId && isUUID(activeId)) hydrate(activeId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []) 
+  }, [])
 
   const patchSession = useCallback((id, patch) => {
     setSessions((prev) => prev[id] ? { ...prev, [id]: { ...prev[id], ...patch } } : prev)
@@ -213,6 +224,8 @@ export function ChatProvider({ children }) {
   }, [])
 
   const hydrate = useCallback(async (conversationId) => {
+    // Skip hydrate for temporary client IDs; backend expects UUID path param
+    if (!isUUID(conversationId)) return
     setSessions((prev) => {
       if (prev[conversationId]) return prev
       return { ...prev, [conversationId]: makeSession(conversationId) }
@@ -259,7 +272,6 @@ export function ChatProvider({ children }) {
       errorFromAPI(err, 'FAILED_TO_LOAD_CONVERSATION')
     }
   }, [dispatch, patchSession])
-
 
   const openChat = useCallback((id) => {
     setActiveChatId(id)
@@ -408,7 +420,13 @@ export function ChatProvider({ children }) {
       const res = await fetch(`${API_BASE}/chat/stream`, {
         method:  'POST',
         headers: getAuthHeaders(),
-        body:    JSON.stringify({ conversation_id: conversationId, message: trimmed, language: i18n.language }),
+        // If conversationId is a temporary client id (e.g. "temp-..."), send null so
+        // the backend creates a new conversation instead of failing UUID validation.
+        body:    JSON.stringify({
+          conversation_id: isUUID(conversationId) ? conversationId : null,
+          message: trimmed,
+          language: i18n.language,
+        }),
         signal:  controller.signal,
       })
       if (!res.ok) throw new Error(`Stream failed (${res.status})`)
@@ -445,69 +463,6 @@ export function ChatProvider({ children }) {
     }
   }, [activeChatId, dispatch, patchSession, appendToLastAssistantMessage])
 
-  
-  const regenerateMessage = useCallback(async (assistantMessageId) => {
-  if (!activeChatId) return
-  const conversationId = activeChatId
-
-  const session = sessions[conversationId]
-  if (!session) return
-
-  const assistantIdx = session.messages.findIndex((m) => m.id === assistantMessageId)
-  if (assistantIdx === -1) return
-  const userMsg = session.messages[assistantIdx - 1]
-  if (!userMsg || userMsg.role !== 'user') return
-
-  streamControllers.current[conversationId]?.abort()
-  const controller = new AbortController()
-  streamControllers.current[conversationId] = controller
-
-  setSessions((prev) => {
-    if (!prev[conversationId]) return prev
-    const messages = [...prev[conversationId].messages]
-    messages[assistantIdx] = { ...messages[assistantIdx], content: '' }
-    return {
-      ...prev,
-      [conversationId]: { ...prev[conversationId], messages, isStreaming: true, error: null },
-    }
-  })
-
-  try {
-    const res = await fetch(`${API_BASE}/chat/stream`, {
-      method:  'POST',
-      headers: getAuthHeaders(),
-      body:    JSON.stringify({ conversation_id: conversationId, message: userMsg.content, language: i18n.language }),
-      signal:  controller.signal,
-    })
-    if (!res.ok) throw new Error(`Stream failed (${res.status})`)
-
-    for await (const evt of readSSEStream(res)) {
-      if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
-      if (evt.event && evt.event !== 'message') continue
-      const delta = parseStreamDelta(evt.data)
-      if (delta === '') continue
-      setSessions((prev) => {
-        if (!prev[conversationId]) return prev
-        const msgs = [...prev[conversationId].messages]
-        if (!msgs[assistantIdx]) return prev
-        msgs[assistantIdx] = { ...msgs[assistantIdx], content: msgs[assistantIdx].content + delta }
-        return { ...prev, [conversationId]: { ...prev[conversationId], messages: msgs } }
-      })
-    }
-
-    patchSession(conversationId, { isStreaming: false })
-  } catch (err) {
-    if (err.name === 'AbortError') return
-    patchSession(conversationId, {
-      isStreaming: false,
-      error: null,
-    })
-    errorFromAPI(err, 'REGENERATION_FAILED')
-  } finally {
-    delete streamControllers.current[conversationId]
-  }
-}, [activeChatId, sessions, patchSession])
-
   const stopGeneration = useCallback(() => {
     if (!activeChatId) return
     const controller = streamControllers.current[activeChatId]
@@ -524,7 +479,6 @@ export function ChatProvider({ children }) {
     removeRecentId(id)
   }, [])
 
-
   const allSessions = Object.values(sessions)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     .slice(0, MAX_RECENT)
@@ -539,7 +493,6 @@ export function ChatProvider({ children }) {
       openChat,
       sendMessage,
       stopGeneration,
-      regenerateMessage,
       deleteChat,
     }}>
       {children}
@@ -552,3 +505,4 @@ export function useChat() {
   if (!ctx) throw new Error('useChat must be used within ChatProvider')
   return ctx
 }
+

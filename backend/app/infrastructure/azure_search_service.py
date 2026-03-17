@@ -1,6 +1,7 @@
 """Azure AI Search client for RAG: search, tenant check, delete by document, optional indexer run."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -13,16 +14,25 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
+_search_client_singleton: SearchClient | None = None
+
 
 def _search_client() -> SearchClient:
+    """Return a process-wide SearchClient instance."""
+    global _search_client_singleton
+    if _search_client_singleton is not None:
+        return _search_client_singleton
+
     settings = get_settings()
     if not settings.azure_search_endpoint or not settings.azure_search_api_key:
         raise ValueError("AZURE_SEARCH_ENDPOINT and AZURE_SEARCH_API_KEY must be set")
-    return SearchClient(
+
+    _search_client_singleton = SearchClient(
         endpoint=settings.azure_search_endpoint.rstrip("/"),
         index_name=settings.azure_search_index_name,
         credential=AzureKeyCredential(settings.azure_search_api_key),
     )
+    return _search_client_singleton
 
 
 def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, Any]]:
@@ -34,8 +44,11 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
         return []
     top_k = max(1, min(top_k, 100))
     client = _search_client()
+    query = query_text.strip()
+
+    start = asyncio.get_event_loop().time()
     results = client.search(
-        search_text=query_text.strip(),
+        search_text=query,
         filter=f"tenant_id eq '{tenant_id.replace(chr(39), chr(39) + chr(39))}'",
         top=top_k,
         search_mode=SearchMode.any,
@@ -43,14 +56,46 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
     )
     out: list[dict[str, Any]] = []
     for r in results:
-        out.append({
-            "id": r.get("id"),
-            "document_id": r.get("document_id"),
-            "chunk_index": r.get("chunk_index", 0),
-            "content": r.get("content") or "",
-            "score": r.get("@search.score"),
-        })
+        out.append(
+            {
+                "id": r.get("id"),
+                "document_id": r.get("document_id"),
+                "chunk_index": r.get("chunk_index", 0),
+                "content": r.get("content") or "",
+                "score": r.get("@search.score"),
+            }
+        )
+
+    elapsed_ms = int((asyncio.get_event_loop().time() - start) * 1000)
+    try:
+        logger.info(
+            "AzureSearch query completed",
+            extra={
+                "tenant_id": tenant_id,
+                "top_k": top_k,
+                "returned": len(out),
+                "query_length": len(query),
+                "latency_ms": elapsed_ms,
+                "metric_type": "search_latency",
+            },
+        )
+    except Exception:
+        # Logging must never break search path.
+        pass
+
     return out
+
+
+async def async_search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, Any]]:
+    """
+    Async wrapper around search() that runs the sync client in a thread pool.
+    This keeps Azure Search calls off the event loop while preserving the same API.
+    """
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(
+        None,
+        lambda: search(query_text=query_text, tenant_id=tenant_id, top_k=top_k),
+    )
 
 
 def tenant_has_chunks(tenant_id: str) -> bool:

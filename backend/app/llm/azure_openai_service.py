@@ -1,6 +1,7 @@
 """Azure OpenAI chat completion service. Uses official SDK, env config, timeout, retry, structured errors.
 Do not call from controllers; use via orchestration/domain layer. No streaming, no embeddings."""
 import asyncio
+import logging
 import time
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass
@@ -21,7 +22,9 @@ from app.llm.errors import (
 
 # Retry: 2 retries = 3 attempts total
 _MAX_RETRIES = 2
-_DEFAULT_TIMEOUT_SEC = 60
+_DEFAULT_TIMEOUT_SEC = 30
+
+logger = logging.getLogger(__name__)
 
 
 def _map_request_messages(messages: list[ChatMessage]) -> list[dict[str, str]]:
@@ -55,6 +58,9 @@ class StreamChunk:
     is_final: bool = False
 
 
+_client_singleton: AsyncAzureOpenAI | None = None
+
+
 class AzureOpenAIService:
     """Dedicated Azure OpenAI chat completion service. Read config from env; no streaming, no embeddings."""
 
@@ -76,23 +82,24 @@ class AzureOpenAIService:
         self._api_version = api_version or settings.azure_openai_api_version
         self._timeout = timeout_seconds
         self._max_tokens = settings.azure_openai_max_tokens
-        self._client: AsyncAzureOpenAI | None = None
 
     def _get_client(self) -> AsyncAzureOpenAI:
-        if self._client is None:
-            self._client = AsyncAzureOpenAI(
+        global _client_singleton
+        if _client_singleton is None:
+            _client_singleton = AsyncAzureOpenAI(
                 azure_endpoint=self._endpoint,
                 api_key=self._api_key,
                 api_version=self._api_version,
                 timeout=float(self._timeout),
             )
-        return self._client
+        return _client_singleton
 
     async def generate_chat_completion(self, messages: list[ChatMessage]) -> ChatResult:
         """Run chat completion; capture completion text, usage, model, latency. Timeout and 2 retries."""
         if not messages:
             raise AzureOpenAIServiceError("messages cannot be empty", code="invalid_input")
         body = _map_request_messages(messages)
+        prompt_chars = sum(len(m["content"] or "") for m in body)
         last_err: Exception | None = None
         for attempt in range(_MAX_RETRIES + 1):
             start = time.perf_counter()
@@ -110,7 +117,7 @@ class AzureOpenAIService:
                 if not choice or not choice.message:
                     raise AzureOpenAIServiceError("Empty completion response", code="empty_response")
                 usage = response.usage
-                return ChatResult(
+                result = ChatResult(
                     completion_text=choice.message.content or "",
                     usage=TokenUsage(
                         prompt_tokens=usage.prompt_tokens if usage else 0,
@@ -120,6 +127,23 @@ class AzureOpenAIService:
                     model=response.model or self._deployment,
                     latency_ms=latency_ms,
                 )
+                try:
+                    logger.info(
+                        "AzureOpenAI chat completion",
+                        extra={
+                            "deployment": self._deployment,
+                            "latency_ms": latency_ms,
+                            "prompt_tokens": result.usage.prompt_tokens,
+                            "completion_tokens": result.usage.completion_tokens,
+                            "total_tokens": result.usage.total_tokens,
+                            "prompt_chars": prompt_chars,
+                            "metric_type": "azure_openai_latency",
+                        },
+                    )
+                except Exception:
+                    # Logging must not break the happy path.
+                    pass
+                return result
             except asyncio.TimeoutError:
                 last_err = AzureOpenAITimeoutError("Request timed out")
                 if attempt < _MAX_RETRIES:
@@ -128,15 +152,49 @@ class AzureOpenAIService:
                 raise last_err
             except (RateLimitError, APIConnectionError, APITimeoutError) as e:
                 last_err = _map_error(e)
+                try:
+                    logger.warning(
+                        "AzureOpenAI transient error (retryable)",
+                        extra={
+                            "deployment": self._deployment,
+                            "attempt": attempt,
+                            "error_type": type(e).__name__,
+                            "metric_type": "azure_openai_throttling",
+                        },
+                    )
+                except Exception:
+                    pass
                 if attempt < _MAX_RETRIES:
                     await asyncio.sleep(1.0 * (attempt + 1))
                     continue
                 raise last_err
             except (AuthenticationError, APIError) as e:
                 last_err = _map_error(e)
+                try:
+                    logger.error(
+                        "AzureOpenAI non-retryable API error",
+                        extra={
+                            "deployment": self._deployment,
+                            "error_type": type(e).__name__,
+                            "metric_type": "azure_openai_error",
+                        },
+                    )
+                except Exception:
+                    pass
                 raise last_err
             except Exception as e:
                 last_err = _map_error(e)
+                try:
+                    logger.warning(
+                        "AzureOpenAI unknown error",
+                        extra={
+                            "deployment": self._deployment,
+                            "error_type": type(e).__name__,
+                            "metric_type": "azure_openai_error",
+                        },
+                    )
+                except Exception:
+                    pass
                 if attempt < _MAX_RETRIES:
                     await asyncio.sleep(1.0 * (attempt + 1))
                     continue

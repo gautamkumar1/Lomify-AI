@@ -20,8 +20,13 @@ except ImportError:
 class ChunkingConfig:
     """Configuration for text chunking."""
 
-    chunk_size_tokens: int = 900  # target ~800-1000
-    overlap_ratio: float = 0.12  # 10-15% overlap
+    # Slightly larger default chunk size so documents index into fewer,
+    # more semantically complete chunks. RAG context is still bounded
+    # separately by ChatService.rag_max_tokens.
+    chunk_size_tokens: int = 1200  # target ~1100-1300
+    # Keep modest overlap so adjacent chunks carry enough shared context
+    # without inflating total index size.
+    overlap_ratio: float = 0.08  # ~8% overlap
     encoding_name: str = "cl100k_base"  # OpenAI-style encoding for tiktoken
 
     def __post_init__(self) -> None:

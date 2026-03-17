@@ -44,8 +44,8 @@ async def get_usage(redis: Redis, tenant_id: str) -> tuple[int, int]:
     """
     pid = _key(str(tenant_id), PROMPT_SUFFIX)
     cid = _key(str(tenant_id), COMPLETION_SUFFIX)
-    raw_p = await redis.get(pid)
-    raw_c = await redis.get(cid)
+    # Use MGET to fetch both counters in a single round-trip.
+    raw_p, raw_c = await redis.mget(pid, cid)
     prompt = int(raw_p) if raw_p is not None else 0
     completion = int(raw_c) if raw_c is not None else 0
     return prompt, completion

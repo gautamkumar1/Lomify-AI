@@ -19,15 +19,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
-from typing import List
+from typing import List, Any
 import logging
 import time
 from uuid import UUID
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.infrastructure.azure_search_service import tenant_has_chunks as search_tenant_has_chunks
 from app.infrastructure.cache.memory_service import MemoryService, MemoryConfig
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.conversation_model import ConversationModel
@@ -35,6 +33,7 @@ from app.infrastructure.database.models.message_model import MessageModel
 from app.llm.azure_openai_service import AzureOpenAIService, StreamChunk
 from app.llm.schemas import ChatMessage, TokenUsage
 from app.orchestration.retrieval_service import RetrievalService
+from app.core.config import get_settings
 
 
 logger = logging.getLogger(__name__)
@@ -56,7 +55,20 @@ class ChatService:
         llm_service: AzureOpenAIService | None = None,
     ) -> None:
         self._session = session
-        self._llm = llm_service or AzureOpenAIService()
+        settings = get_settings()
+        # Backwards compatible: allow injecting a single LLM service for tests.
+        # In production we prefer routing between fast/heavy deployments.
+        self._llm = llm_service or AzureOpenAIService(deployment=settings.azure_openai_deployment)
+        self._llm_fast: AzureOpenAIService | None = (
+            AzureOpenAIService(deployment=settings.azure_openai_fast_deployment)
+            if settings.azure_openai_fast_deployment
+            else None
+        )
+        self._llm_heavy: AzureOpenAIService | None = (
+            AzureOpenAIService(deployment=settings.azure_openai_heavy_deployment)
+            if settings.azure_openai_heavy_deployment
+            else None
+        )
         # Redis-backed short-term memory; if Redis is not available/initialized,
         # construction of MemoryService will raise and should be handled at app level.
         self._memory = MemoryService(config=MemoryConfig())
@@ -68,6 +80,28 @@ class ChatService:
         self._rag_top_k: int = 2
         # Separate budget for injected RAG context (approximate tokens).
         self._rag_max_tokens: int = 512
+
+    def _select_llm(self, *, use_rag: bool, query: str) -> tuple[AzureOpenAIService, str]:
+        """
+        Choose which Azure OpenAI deployment to use.
+
+        Goal: optimize time-to-first-token (TTFT) by defaulting to a fast deployment,
+        while allowing a heavier deployment for RAG/complex queries.
+        """
+        # If deployments not configured, fall back to the single service.
+        if self._llm_fast is None and self._llm_heavy is None:
+            return self._llm, "default"
+
+        # Prefer heavy model when RAG is used (often benefits from deeper reasoning).
+        if use_rag and self._llm_heavy is not None:
+            return self._llm_heavy, "heavy"
+
+        # Otherwise use fast model if available.
+        if self._llm_fast is not None:
+            return self._llm_fast, "fast"
+
+        # Fallback.
+        return self._llm, "default"
 
     def _behavior_system_message(self) -> ChatMessage:
         """Return a system message with conversation and length behavior rules."""
@@ -111,21 +145,12 @@ class ChatService:
         word_count = len(text.split())
         return len(text) <= 80 and word_count <= 12
 
-    async def _tenant_has_chunks(self, tenant_id: UUID) -> bool:
-        """Check if tenant has any chunks in Azure AI Search index."""
-        try:
-            return search_tenant_has_chunks(str(tenant_id))
-        except Exception:
-            return False
-
     async def _should_use_rag(self, *, tenant_id: UUID, query: str) -> bool:
         if not self._rag_enabled:
             return False
         if not query or not query.strip():
             return False
         if self._is_simple_query(query):
-            return False
-        if not await self._tenant_has_chunks(tenant_id):
             return False
         return True
 
@@ -192,8 +217,9 @@ class ChatService:
         llm_messages = self._apply_token_budget(combined_history, new_user_msg)
 
         # Call Azure OpenAI (no streaming), with its own timeout + retry handling
+        llm_client, llm_route = self._select_llm(use_rag=use_rag, query=message)
         llm_start = time.perf_counter()
-        result = await self._llm.generate_chat_completion(llm_messages)
+        result = await llm_client.generate_chat_completion(llm_messages)
         llm_ms = int((time.perf_counter() - llm_start) * 1000)
 
         # Persist assistant message with usage + latency
@@ -232,6 +258,8 @@ class ChatService:
                 "rag_ms": rag_ms,
                 "llm_ms": llm_ms,
                 "total_ms": total_ms,
+                "llm_route": llm_route,
+                "metric_type": "chat_latency",
             },
         )
 
@@ -250,7 +278,7 @@ class ChatService:
         conversation_id: UUID | None = None,
         on_complete: Callable[[TokenUsage], Coroutine[None, None, None]] | None = None,
         response_language: str | None = None,
-    ) -> AsyncIterator[str]:
+    ) -> AsyncIterator[Any]:
         """Stream an assistant reply token-by-token while ensuring DB persistence on success.
 
         Flow:
@@ -309,6 +337,26 @@ class ChatService:
         )
         self._session.add(user_msg_row)
 
+        # Create a placeholder assistant message row so the frontend can receive
+        # a stable message id via the initial SSE meta event. Content and usage
+        # fields are filled in once streaming completes successfully.
+        assist_msg_row = MessageModel(
+            conversation_id=conversation.id,
+            tenant_id=tenant_id,
+            role="assistant",
+            content="",
+        )
+        self._session.add(assist_msg_row)
+        # Flush so that assist_msg_row.id and conversation.id are populated.
+        await self._session.flush()
+
+        # Emit initial meta payload with conversation + assistant message id.
+        # The API layer will wrap this dict as an SSE "meta" event.
+        yield {
+            "conversation_id": str(conversation.id),
+            "assistant_message_id": str(assist_msg_row.id),
+        }
+
         new_user_msg = ChatMessage(role="user", content=message)
         llm_messages = self._apply_token_budget(combined_history, new_user_msg)
 
@@ -318,7 +366,8 @@ class ChatService:
         final_model: str | None = None
         first_token_ms: int | None = None
 
-        async for chunk in self._llm.stream_chat_completion(llm_messages):
+        llm_client, llm_route = self._select_llm(use_rag=use_rag, query=message)
+        async for chunk in llm_client.stream_chat_completion(llm_messages):
             if not isinstance(chunk, StreamChunk):
                 continue
 
@@ -341,18 +390,13 @@ class ChatService:
         if final_usage is None:
             final_usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
-        assist_msg_row = MessageModel(
-            conversation_id=conversation.id,
-            tenant_id=tenant_id,
-            role="assistant",
-            content=assistant_text,
-            prompt_tokens=final_usage.prompt_tokens,
-            completion_tokens=final_usage.completion_tokens,
-            total_tokens=final_usage.total_tokens,
-            model_used=final_model or "",
-            latency_ms=latency_ms,
-        )
-        self._session.add(assist_msg_row)
+        # Update the placeholder assistant message row with final content + usage.
+        assist_msg_row.content = assistant_text
+        assist_msg_row.prompt_tokens = final_usage.prompt_tokens
+        assist_msg_row.completion_tokens = final_usage.completion_tokens
+        assist_msg_row.total_tokens = final_usage.total_tokens
+        assist_msg_row.model_used = final_model or ""
+        assist_msg_row.latency_ms = latency_ms
 
         # Update Redis short-term memory window with the latest user + assistant messages.
         await self._memory.append_window(
@@ -380,6 +424,8 @@ class ChatService:
                 "ttft_ms": first_token_ms,
                 "llm_stream_ms": latency_ms,
                 "total_ms": total_ms,
+                "llm_route": llm_route,
+                "metric_type": "chat_latency",
             },
         )
 

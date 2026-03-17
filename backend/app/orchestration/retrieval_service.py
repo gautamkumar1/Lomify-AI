@@ -1,13 +1,15 @@
 """RetrievalService: semantic search over document chunks via Azure AI Search."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.azure_search_service import search as azure_search
+from app.infrastructure.azure_search_service import async_search as azure_search
+from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +52,25 @@ class RetrievalService:
             return []
 
         top_k = max(1, min(top_k, 100))
-        hits = azure_search(
+        settings = get_settings()
+        timeout = float(settings.rag_timeout_seconds or 0)
+        search_coro = azure_search(
             query_text=query.strip(),
             tenant_id=str(tenant_id),
             top_k=top_k,
         )
+        try:
+            hits = (
+                await asyncio.wait_for(search_coro, timeout=timeout)
+                if timeout > 0
+                else await search_coro
+            )
+        except asyncio.TimeoutError:
+            logger.warning(
+                "RAG retrieval timed out; proceeding without context",
+                extra={"tenant_id": str(tenant_id), "timeout_seconds": timeout, "top_k": top_k},
+            )
+            return []
 
         out: list[RetrievedChunk] = []
         for h in hits:
