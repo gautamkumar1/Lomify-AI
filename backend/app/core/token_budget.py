@@ -34,7 +34,7 @@ def _current_month() -> str:
 
 def _key(tenant_id: str, suffix: str) -> str:
     month = _current_month()
-    return f"{KEY_PREFIX}:{tenant_id}:{TOKENS_PART}:{month}:{suffix}"
+    return f"{KEY_PREFIX}:{{{tenant_id}}}:{TOKENS_PART}:{month}:{suffix}"
 
 
 async def get_usage(redis: Redis, tenant_id: str) -> tuple[int, int]:

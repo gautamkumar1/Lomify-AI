@@ -322,6 +322,7 @@ export function ChatProvider({ children }) {
       const controller = new AbortController()
       streamControllers.current[tempId] = controller
 
+      let currentConvId = tempId
       try {
         const res = await fetch(`${API_BASE}/chat/stream`, {
           method:  'POST',
@@ -331,7 +332,6 @@ export function ChatProvider({ children }) {
         })
         if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
-        let currentConvId = tempId
         const batcher = createDeltaBatcher(() => currentConvId, appendToLastAssistantMessage)
         for await (const evt of readSSEStream(res)) {
           if (evt.event === 'error') throw new Error(parseStreamError(evt.data))

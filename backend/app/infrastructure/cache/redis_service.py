@@ -3,7 +3,7 @@ Controllers use this only; no direct Redis client usage."""
 import json
 from typing import Any
 
-from redis.asyncio import Redis
+from redis.asyncio import RedisCluster
 
 from app.infrastructure.cache.redis_client import get_redis
 
@@ -19,7 +19,7 @@ def _build_key(tenant_id: str, *parts: str) -> str:
 class RedisService:
     """Abstraction over Redis. Namespace keys by tenant; JSON serialize/deserialize; optional TTL; atomic ops."""
 
-    def __init__(self, client: Redis | None = None) -> None:
+    def __init__(self, client: RedisCluster | None = None) -> None:
         self._client = client or get_redis()
 
     def _key(self, tenant_id: str, *parts: str) -> str:

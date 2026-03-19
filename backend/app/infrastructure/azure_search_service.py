@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 
 from azure.core.credentials import AzureKeyCredential
@@ -46,7 +47,7 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
     client = _search_client()
     query = query_text.strip()
 
-    start = asyncio.get_event_loop().time()
+    start = time.monotonic()  # FIX: was asyncio.get_event_loop().time() — not safe in threads
     results = client.search(
         search_text=query,
         filter=f"tenant_id eq '{tenant_id.replace(chr(39), chr(39) + chr(39))}'",
@@ -66,7 +67,7 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
             }
         )
 
-    elapsed_ms = int((asyncio.get_event_loop().time() - start) * 1000)
+    elapsed_ms = int((time.monotonic() - start) * 1000)  # FIX: same as above
     try:
         logger.info(
             "AzureSearch query completed",

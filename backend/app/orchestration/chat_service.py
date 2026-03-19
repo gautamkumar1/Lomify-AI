@@ -109,7 +109,6 @@ class ChatService:
             role="system",
             content=(
                 "You are Lomex AI Operator, an enterprise assistant for documents, infrastructure, and compliance. "
-                "Answer only the user's latest question with a single, direct reply. "
                 "Be concise and accurate. Use prior messages only as needed context; do not restate them."
             ),
         )
