@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import urllib.parse
+
 from uuid import UUID
 
 from azure.storage.blob import BlobServiceClient, ContentSettings
@@ -32,7 +34,8 @@ def upload_document(
     """
     settings = get_settings()
     container_name = settings.azure_storage_container_documents
-    blob_name = f"{tenant_id}/{document_id}/{filename}"
+    safe_filename = urllib.parse.quote(filename)
+    blob_name = f"{tenant_id}/{document_id}/{safe_filename}"
 
     client = _get_client()
     container = client.get_container_client(container_name)
@@ -49,7 +52,7 @@ def upload_document(
         metadata={
             "tenant_id": str(tenant_id),
             "document_id": str(document_id),
-            "file_name": filename,
+            "file_name": safe_filename,
         },
         content_settings=ContentSettings(content_type=content_type),
     )

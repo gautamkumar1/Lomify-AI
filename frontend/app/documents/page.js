@@ -17,7 +17,8 @@ function normalizeDoc(doc) {
     name:     doc.filename,
     status:   doc.status,         
     chunks:   doc.chunk_count,
-    size:     doc.content_type, 
+    contentType: doc.content_type,
+    fileSize:    doc.file_size || 0, 
     uploaded: doc.created_at.slice(0, 10),
   }
 }
@@ -91,7 +92,8 @@ export default function DocumentsPage() {
       name:      f.name,
       status:    'PENDING',
       chunks:    null,
-      size:      f.type,
+      contentType:  f.type,
+      fileSize:      f.size || 0,
       uploaded:  new Date().toISOString().slice(0, 10),
       _uploading: true,
     }))

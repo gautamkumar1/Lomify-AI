@@ -65,6 +65,13 @@ function shortType(contentType) {
     .slice(0, 8)
 }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes === 0) return '—'
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
 function SortIcon({ col, sortCol, sortDir }) {
   if (sortCol !== col) return <ChevronsUpDown className="w-3 h-3 opacity-30" />
   return sortDir === 'asc'
@@ -226,7 +233,8 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
       if (sortCol === 'name')     { av = a.name.toLowerCase();    bv = b.name.toLowerCase() }
       if (sortCol === 'status')   { av = a.status;                bv = b.status }
       if (sortCol === 'chunks')   { av = a.chunks ?? -1;          bv = b.chunks ?? -1 }
-      if (sortCol === 'type')     { av = shortType(a.size);       bv = shortType(b.size) }
+      if (sortCol === 'type') { av = shortType(a.contentType); bv = shortType(b.contentType) }
+      if (sortCol === 'size') { av = a.fileSize ?? 0;          bv = b.fileSize ?? 0 }
       if (sortCol === 'uploaded') { av = a.uploaded;              bv = b.uploaded }
       if (av < bv) return sortDir === 'asc' ? -1 : 1
       if (av > bv) return sortDir === 'asc' ?  1 : -1
@@ -287,6 +295,7 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
     { key: 'status',   label: t('status'),   sortable: true  },
     { key: 'chunks',   label: t('chunks'),   sortable: true  },
     { key: 'type',     label: t('type'),     sortable: true  },
+    { key: 'size',     label: t('size') || 'Size', sortable: true  },
     { key: 'uploaded', label: t('uploaded'), sortable: true  },
     { key: 'actions',  label: '',            sortable: false },
   ]
@@ -450,8 +459,13 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                         {/* Type */}
                         <td className="py-3.5 pr-5">
                           <span className="text-[10.5px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-white/5 border border-white/7 text-zinc-500">
-                            {shortType(doc.size)}
+                            {shortType(doc.contentType)}
                           </span>
+                        </td>
+
+                        {/* Size */}
+                        <td className="py-3.5 pr-5 text-[12px] tabular-nums">
+                          <span className="text-zinc-400">{formatBytes(doc.fileSize)}</span>
                         </td>
 
                         {/* Uploaded */}

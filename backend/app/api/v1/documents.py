@@ -37,7 +37,7 @@ class DocumentItem(BaseModel):
     status: str
     created_at: str
     chunk_count: int
-
+    file_size: int
 
 class DocumentsListResponse(BaseModel):
     documents: list[DocumentItem]
@@ -83,6 +83,7 @@ async def upload_document(
     """Upload a document to Azure Blob; Azure AI Search indexer will chunk and embed. Returns document id and status INDEXING."""
     try:
         content = await file.read()
+        file_size = len(content)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -106,6 +107,7 @@ async def upload_document(
         status=DocumentStatus.INDEXING.value,
         blob_path=None,
         chunk_count=0,
+        file_size=file_size,
     )
     session.add(doc)
     await session.flush()
@@ -217,6 +219,7 @@ async def list_documents(
             status=doc.status,
             created_at=doc.created_at.isoformat(),
             chunk_count=doc.chunk_count or 0,
+            file_size=doc.file_size or 0,
         )
         for doc in rows
     ]
