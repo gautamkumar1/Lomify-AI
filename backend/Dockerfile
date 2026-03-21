@@ -1,5 +1,6 @@
 # Lomex AI Backend — single image for API and Celery; suitable for Azure Container Apps / ACR
 FROM lomexcontainerregistry-f2a5h7hcd5anbcen.azurecr.io/python:3.12-slim
+# FROM python:3.12-slim
 
 WORKDIR /app
 

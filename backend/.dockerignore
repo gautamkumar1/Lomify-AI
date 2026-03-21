@@ -1,3 +1,66 @@
+# Virtual environments
+venv/
+.venv/
+env/
+.envrc
+.env-docker
+
+# Environment files (do NOT commit real secrets)
+.env
+.env-docker
+.env.*
+!.env.example
+!.env.azure.example
+
+# Python cache/bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build / distribution artifacts
+build/
+dist/
+*.egg-info/
+.python-version
+
+# Test & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+
+# Type checking / linting
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# IDE / editor settings
+.vscode/
+.idea/
+*.swp
+*.swo
+*.DS_Store
+
+# Logs
+*.log
+logs/
+
+# SQLite / local DBs
+*.sqlite3
+*.db
+
+# Docker
+docker-data/
+*.pid
+
+# Local scripts/output
+tmp/
+*.out
+*.bak
+*.old
+
 venv
 .venv
 .env
@@ -10,3 +73,4 @@ __pycache__
 .coverage
 htmlcov
 *.log
+.env-docker

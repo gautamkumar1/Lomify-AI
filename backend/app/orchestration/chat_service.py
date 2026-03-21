@@ -32,7 +32,7 @@ from app.infrastructure.database.models.conversation_model import ConversationMo
 from app.infrastructure.database.models.message_model import MessageModel
 from app.llm.azure_openai_service import AzureOpenAIService, StreamChunk
 from app.llm.schemas import ChatMessage, TokenUsage
-from app.orchestration.retrieval_service import RetrievalService
+from app.orchestration.retrieval_service import RetrievedChunk, RetrievalService
 from app.core.config import get_settings
 
 
@@ -77,9 +77,9 @@ class ChatService:
         self._max_context_tokens: int = 4000
         # RAG configuration: optional retrieval of document chunks.
         self._rag_enabled: bool = True
-        self._rag_top_k: int = 2
+        self._rag_top_k: int = 5
         # Separate budget for injected RAG context (approximate tokens).
-        self._rag_max_tokens: int = 512
+        self._rag_max_tokens: int = 2048
 
     def _select_llm(self, *, use_rag: bool, query: str) -> tuple[AzureOpenAIService, str]:
         """
@@ -149,8 +149,8 @@ class ChatService:
             return False
         if not query or not query.strip():
             return False
-        if self._is_simple_query(query):
-            return False
+        # if self._is_simple_query(query):
+        #     return False
         return True
 
     async def send_message(
@@ -567,7 +567,7 @@ class ChatService:
             return [ChatMessage(role="system", content=no_context_msg)]
 
         # Apply a simple approximate token budget over chunk contents.
-        used_chunks: list[str] = []
+        used_chunks: list[RetrievedChunk] = []
         used_tokens = 0
         for ch in chunks:
             text = ch.content or ""
@@ -575,7 +575,7 @@ class ChatService:
             tokens = self._estimate_tokens_for_message(ChatMessage(role="system", content=text))
             if used_tokens + tokens > self._rag_max_tokens and used_chunks:
                 break
-            used_chunks.append(text)
+            used_chunks.append(ch)
             used_tokens += tokens
 
         if not used_chunks:
@@ -587,8 +587,12 @@ class ChatService:
             return []
 
         context_lines: list[str] = []
-        for idx, text in enumerate(used_chunks, start=1):
-            context_lines.append(f"[Chunk {idx}]\n{text.strip()}\n")
+        for idx, ch in enumerate(used_chunks, start=1):
+            text = ch.content or ""
+            header = f"[Chunk {idx}]"
+            if getattr(ch, "filename", None):
+                header += f" (filename: {ch.filename})"
+            context_lines.append(f"{header}\n{text.strip()}\n")
 
         system_content = (
             "Use ONLY the context below if it is relevant to the user's question. "

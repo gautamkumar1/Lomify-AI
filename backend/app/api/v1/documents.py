@@ -4,7 +4,7 @@ import logging
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field, conint
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +13,6 @@ from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
 from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
-from app.infrastructure.azure_search_service import run_indexer
 from app.infrastructure.blob_storage import delete_document as blob_delete_document
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 from app.infrastructure.database.context import set_request_tenant_id
@@ -76,6 +75,7 @@ def _client_info(request: Request) -> tuple[str | None, str | None]:
 )
 async def upload_document(
     request: Request,
+    background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, File(..., description="Document file to ingest")],
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
@@ -96,11 +96,13 @@ async def upload_document(
         )
 
     await set_request_tenant_id(session, current_user.tenant_id)
+    filename = file.filename or "upload"
+    content_type = file.content_type or "application/octet-stream"
     doc = DocumentModel(
         tenant_id=current_user.tenant_id,
         user_id=current_user.id,
-        filename=file.filename or "upload",
-        content_type=file.content_type or "application/octet-stream",
+        filename=filename,
+        content_type=content_type,
         status=DocumentStatus.INDEXING.value,
         blob_path=None,
         chunk_count=0,
@@ -112,9 +114,9 @@ async def upload_document(
         blob_path = upload_document_to_blob(
             tenant_id=current_user.tenant_id,
             document_id=doc.id,
-            filename=file.filename or "upload",
+            filename=filename,
             content=content,
-            content_type=file.content_type or "application/octet-stream",
+            content_type=content_type,
         )
     except Exception as e:
         logger.exception("Blob upload failed for document %s", doc.id)
@@ -128,7 +130,16 @@ async def upload_document(
     doc.blob_path = blob_path
     await session.commit()
 
-    run_indexer()
+    # Replace run_indexer() with app-side ingestion background task.
+    background_tasks.add_task(
+        _run_ingestion,
+        file_content=content,
+        filename=filename,
+        content_type=content_type,
+        tenant_id=current_user.tenant_id,
+        user_id=current_user.id,
+        document_id=doc.id,
+    )
 
     logger.info(
         "Document uploaded to Blob",
@@ -148,6 +159,35 @@ async def upload_document(
         )
     )
     return DocumentUploadResponse(document_id=doc.id, status=DocumentStatus.INDEXING.value)
+
+
+async def _run_ingestion(
+    *,
+    file_content: bytes,
+    filename: str,
+    content_type: str,
+    tenant_id: UUID,
+    user_id: UUID,
+    document_id: UUID,
+) -> None:
+    """Background task: chunk, embed and push document to Azure Search."""
+    from app.infrastructure.database.session import async_session_maker
+    from app.orchestration.document_service import DocumentService
+    from app.llm.azure_openai_service import AzureOpenAIService
+
+    async with async_session_maker() as session:
+        service = DocumentService(
+            session=session,
+            llm_service=AzureOpenAIService(),
+        )
+        await service.ingest_document(
+            file_content=file_content,
+            filename=filename,
+            content_type=content_type,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            document_id=document_id,
+        )
 
 
 @router.get(

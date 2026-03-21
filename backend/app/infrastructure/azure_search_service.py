@@ -9,13 +9,23 @@ from typing import Any
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 from azure.search.documents.indexes import SearchIndexerClient
-from azure.search.documents.models import SearchMode
+from azure.search.documents.models import SearchMode, VectorizedQuery
 
 from app.core.config import get_settings
+from app.llm.azure_openai_service import AzureOpenAIService
 
 logger = logging.getLogger(__name__)
 
 _search_client_singleton: SearchClient | None = None
+_embedding_service_singleton: AzureOpenAIService | None = None
+
+
+def _embedding_service() -> AzureOpenAIService:
+    """Return a process-wide Azure OpenAI embedding service instance."""
+    global _embedding_service_singleton
+    if _embedding_service_singleton is None:
+        _embedding_service_singleton = AzureOpenAIService()
+    return _embedding_service_singleton
 
 
 def _search_client() -> SearchClient:
@@ -36,10 +46,10 @@ def _search_client() -> SearchClient:
     return _search_client_singleton
 
 
-def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, Any]]:
+def search(query_text: str, tenant_id: str, top_k: int = 5, embedding: list[float] | None = None,) -> list[dict[str, Any]]:
     """
     Search index with filter tenant_id eq '<tenant_id>'. Returns list of dicts with
-    id, document_id, chunk_index, content, score.
+    id, document_id, chunk_index, filename, content, score.
     """
     if not query_text or not query_text.strip():
         return []
@@ -48,13 +58,40 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
     query = query_text.strip()
 
     start = time.monotonic()  # FIX: was asyncio.get_event_loop().time() — not safe in threads
-    results = client.search(
-        search_text=query,
-        filter=f"tenant_id eq '{tenant_id.replace(chr(39), chr(39) + chr(39))}'",
-        top=top_k,
-        search_mode=SearchMode.any,
-        select=["id", "document_id", "chunk_index", "content"],
-    )
+
+    # Hybrid: keyword search + vector search over `content_vector`.
+    vector_query: VectorizedQuery | None = None
+    if embedding:
+        vector_query = VectorizedQuery(
+            vector=embedding,
+            k_nearest_neighbors=top_k,
+            fields="content_vector",
+        )
+
+    vector_queries_param = [vector_query] if vector_query is not None else None
+    try:
+        results = client.search(
+            search_text=query,
+            # Add vector queries for hybrid search when available.
+            vector_queries=vector_queries_param,
+            filter=f"tenant_id eq '{tenant_id.replace(chr(39), chr(39) + chr(39))}'",
+            top=top_k,
+            search_mode=SearchMode.any,
+            # Include filename so we can show/route context by document name.
+            select=["id", "document_id", "chunk_index", "filename", "content"],
+        )
+    except Exception as exc:
+        # During rollout, vector field/profile may not exist yet; fall back to
+        # keyword-only search (existing behavior).
+        logger.warning("Hybrid search failed; falling back to keyword-only: %s", exc)
+        results = client.search(
+            search_text=query,
+            filter=f"tenant_id eq '{tenant_id.replace(chr(39), chr(39) + chr(39))}'",
+            top=top_k,
+            search_mode=SearchMode.any,
+            # Include filename so we can show/route context by document name.
+            select=["id", "document_id", "chunk_index", "filename", "content"],
+        )
     out: list[dict[str, Any]] = []
     for r in results:
         out.append(
@@ -62,6 +99,7 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
                 "id": r.get("id"),
                 "document_id": r.get("document_id"),
                 "chunk_index": r.get("chunk_index", 0),
+                "filename": r.get("filename"),
                 "content": r.get("content") or "",
                 "score": r.get("@search.score"),
             }
@@ -88,14 +126,17 @@ def search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, An
 
 
 async def async_search(query_text: str, tenant_id: str, top_k: int = 5) -> list[dict[str, Any]]:
-    """
-    Async wrapper around search() that runs the sync client in a thread pool.
-    This keeps Azure Search calls off the event loop while preserving the same API.
-    """
+    # Generate embedding HERE in async context — no asyncio.run() needed in thread
+    embedding: list[float] | None = None
+    try:
+        embedding = await _embedding_service().generate_embedding(query_text.strip())
+    except Exception as exc:
+        logger.warning("Embedding generation failed; keyword-only fallback: %s", exc)
+
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
         None,
-        lambda: search(query_text=query_text, tenant_id=tenant_id, top_k=top_k),
+        lambda: search(query_text=query_text, tenant_id=tenant_id, top_k=top_k, embedding=embedding),
     )
 
 
@@ -125,6 +166,24 @@ def delete_chunks_by_document_id(document_id: str) -> None:
         return
     client.delete_documents(documents=[{"id": id_} for id_ in ids])
     logger.info("Deleted %s chunks for document_id=%s", len(ids), document_id)
+
+
+def index_chunks(chunks: list[dict]) -> None:
+    """Push chunk documents to Azure Search index."""
+    if not chunks:
+        return
+    client = _search_client()
+    try:
+        results = client.upload_documents(documents=chunks)
+        succeeded = sum(1 for r in results if r.succeeded)
+        failed = len(results) - succeeded
+        if failed > 0:
+            logger.warning("index_chunks: %s/%s chunks failed to index", failed, len(chunks))
+        else:
+            logger.info("index_chunks: %s chunks indexed successfully", succeeded)
+    except Exception as exc:
+        logger.error("index_chunks: failed to push chunks to Azure Search: %s", exc)
+        raise
 
 
 def run_indexer(indexer_name: str | None = None) -> None:

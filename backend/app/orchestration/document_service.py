@@ -140,6 +140,7 @@ class DocumentService:
                 code="embedding_failed",
             ) from e
 
+        chunk_models: list[DocumentChunkModel] = []
         for idx, (content, embedding) in enumerate(zip(chunks_text, embeddings)):
             chunk = DocumentChunkModel(
                 document_id=doc.id,
@@ -148,7 +149,35 @@ class DocumentService:
                 embedding=embedding,
                 chunk_index=idx,
             )
+            chunk_models.append(chunk)
             self._session.add(chunk)
+
+        # Ensure rows are staged in the DB before pushing to the external index.
+        await self._session.flush()
+
+        # Push chunks to Azure Search
+        from app.infrastructure.azure_search_service import index_chunks
+
+        search_chunks = [
+            {
+                "id": f"{str(doc.id)}_{chunk.chunk_index}",
+                "tenant_id": str(tenant_id),
+                "document_id": str(doc.id),
+                "filename": filename,
+                "chunk_index": chunk.chunk_index,
+                "content": chunk.content,
+                "content_vector": chunk.embedding,
+            }
+            for chunk in chunk_models
+        ]
+        try:
+            index_chunks(search_chunks)
+            doc.status = "READY"
+            doc.chunk_count = len(chunk_models)
+        except Exception as exc:
+            logger.error("Failed to index chunks in Azure Search: %s", exc)
+            doc.status = "FAILED"
+        await self._session.commit()
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
         logger.info(
@@ -156,11 +185,11 @@ class DocumentService:
             extra={
                 "document_id": str(doc.id),
                 "tenant_id": str(tenant_id),
-                "chunks": len(chunks_text),
+                "chunks": len(chunk_models),
                 "ingestion_time_ms": elapsed_ms,
             },
         )
-        return doc.id, len(chunks_text)
+        return doc.id, len(chunk_models)
 
     async def _embed_chunks_batched(self, chunks: list[str]) -> list[list[float]]:
         """Call embedding API in batches; return list of vectors in order."""

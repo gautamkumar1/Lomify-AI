@@ -22,6 +22,7 @@ class RetrievedChunk:
 
     id: str  # Search document id (e.g. document_id + chunk_index)
     document_id: str  # UUID string from index
+    filename: str
     content: str
     chunk_index: int
     similarity_score: float
@@ -77,6 +78,7 @@ class RetrievalService:
             chunk = RetrievedChunk(
                 id=str(h.get("id") or ""),
                 document_id=str(h.get("document_id") or ""),
+                filename=str(h.get("filename") or ""),
                 content=h.get("content") or "",
                 chunk_index=int(h.get("chunk_index") or 0),
                 similarity_score=float(h.get("score") or 0.0),
@@ -87,6 +89,7 @@ class RetrievalService:
                 extra={
                     "chunk_id": chunk.id,
                     "document_id": chunk.document_id,
+                    "filename": chunk.filename,
                     "chunk_index": chunk.chunk_index,
                     "similarity_score": round(chunk.similarity_score, 4),
                 },
