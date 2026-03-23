@@ -521,6 +521,7 @@ export default function AuthLayout({
   navHref = "/register",
   navLinkText = "Sign up",
   onSwitchAuthMode,
+  showAccountNav = true,
 }) {
   const themeContext = useContext(ThemeContext);
   const theme    = themeContext?.theme    ?? 'light';
@@ -580,13 +581,17 @@ export default function AuthLayout({
               sepClass="lx-lang-switcher-sep"
             />
 
-            <span>{navLabel}&nbsp;&nbsp;</span>
-            {onSwitchAuthMode ? (
-              <button type="button" onClick={onSwitchAuthMode} className="lx-topnav-link-btn">
-                {navLinkText}
-              </button>
-            ) : (
-              <a href={navHref}>{navLinkText}</a>
+            {showAccountNav && (
+              <>
+                <span>{navLabel}&nbsp;&nbsp;</span>
+                {onSwitchAuthMode ? (
+                  <button type="button" onClick={onSwitchAuthMode} className="lx-topnav-link-btn">
+                    {navLinkText}
+                  </button>
+                ) : (
+                  <a href={navHref}>{navLinkText}</a>
+                )}
+              </>
             )}
           </div>
 
@@ -644,20 +649,22 @@ export default function AuthLayout({
                 </div>
 
                 {/* Nav link */}
-                <div className="lx-mobile-section">
-                  <p className="lx-mobile-label">Account</p>
-                  {onSwitchAuthMode ? (
-                    <button type="button" className="lx-mobile-nav-link"
-                      onClick={() => { onSwitchAuthMode(); setMenuOpen(false); }}>
-                      <span>→</span> {navLinkText}
-                    </button>
-                  ) : (
-                    <a href={navHref} className="lx-mobile-nav-link"
-                      onClick={() => setMenuOpen(false)}>
-                      <span>→</span> {navLinkText}
-                    </a>
-                  )}
-                </div>
+                {showAccountNav && (
+                  <div className="lx-mobile-section">
+                    <p className="lx-mobile-label">Account</p>
+                    {onSwitchAuthMode ? (
+                      <button type="button" className="lx-mobile-nav-link"
+                        onClick={() => { onSwitchAuthMode(); setMenuOpen(false); }}>
+                        <span>→</span> {navLinkText}
+                      </button>
+                    ) : (
+                      <a href={navHref} className="lx-mobile-nav-link"
+                        onClick={() => setMenuOpen(false)}>
+                        <span>→</span> {navLinkText}
+                      </a>
+                    )}
+                  </div>
+                )}
               </motion.div>
             </>
           )}

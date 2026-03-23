@@ -70,6 +70,24 @@ class Settings(BaseSettings):
     jwt_issuer: str = Field(default="lomex-ai", description="JWT issuer claim")
     jwt_audience: str = Field(default="lomex-ai-app", description="JWT audience")
 
+    # Email (SendGrid; optional — dev uses console logging in send_email)
+    sendgrid_api_key: str | None = Field(
+        default=None,
+        description="SendGrid API key; if unset, emails are logged to stdout only",
+    )
+    email_from_address: str = Field(
+        default="noreply@example.com",
+        description="From address for transactional email",
+    )
+    email_from_name: str = Field(
+        default="Platform",
+        description="From display name for transactional email",
+    )
+    frontend_url: str = Field(
+        default="http://116.202.210.102:5003",
+        description="Frontend base URL for invite and password-reset links",
+    )
+
     # Cookie
     cookie_name: str = Field(default="lomex_session", description="Session cookie name")
     cookie_domain: str | None = Field(default=None, description="Cookie domain (e.g. .lomex.ai)")

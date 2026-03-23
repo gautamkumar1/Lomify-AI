@@ -42,3 +42,10 @@ class UserService:
             full_name=full_name,
         )
         return User.from_model(model)
+
+    async def count_active_for_tenant(self, tenant_id: UUID) -> int:
+        return await self._repo.count_active_for_tenant(tenant_id)
+
+    async def update_password(self, user_id: UUID, tenant_id: UUID, password: str) -> None:
+        hashed = hash_password(password)
+        await self._repo.update_hashed_password(user_id, tenant_id, hashed)

@@ -23,5 +23,6 @@ pydantic
 pydantic-settings
 email-validator
 python-dotenv
+sendgrid
 opentelemetry-sdk
 opentelemetry-instrumentation-fastapi

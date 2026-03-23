@@ -10,7 +10,7 @@ import { stagger, fadeUp } from "@/components/auth/AuthLayout";
 import { showError, showSuccess, errorFromAPI } from "@/lib/toast";
 import { motion } from "framer-motion";
 
-export default function LoginForm({ onSwitchToRegister }) {
+export default function LoginForm() {
   const { t } = useTranslation();
   const [loginUser, { isLoading }] = useLoginUserMutation();
   const [showPassword, setShowPassword] = useState(false);
@@ -134,21 +134,6 @@ export default function LoginForm({ onSwitchToRegister }) {
               </>
             )}
       </motion.button>
-
-      <motion.p variants={fadeUp} className="lx-register">
-        {t("no_account")}{" "}
-        {onSwitchToRegister ? (
-          <button
-            type="button"
-            onClick={onSwitchToRegister}
-            className="lx-register-btn"
-          >
-            {t("create_one")}
-          </button>
-        ) : (
-          <a href="/auth?tab=register">{t("create_one")}</a>
-        )}
-      </motion.p>
     </motion.form>
   );
 }

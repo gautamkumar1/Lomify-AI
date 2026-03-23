@@ -169,6 +169,20 @@ const EnglishTranslation = {
     ticker_4: "Secure by Default ·",
     ticker_5: "SOC2 Certified ·",
     ticker_6: "Always On ·",
+    auth_notice_account_created: "Account created. You can now log in.",
+    auth_notice_password_updated: "Password updated. You can now log in.",
+    accept_invite_title: "Accept your invitation",
+    accept_invite_subtitle: "Set a password to activate your account.",
+    accept_invite_submit: "Activate account",
+    set_password_activating: "Activating…",
+    reset_password_page_title: "Set a new password",
+    reset_password_page_subtitle: "Choose a new password for your account.",
+    forgot_password_sent_title: "Check your email",
+    forgot_password_sent_body: "If an account exists for this email, you will receive a reset link shortly.",
+    forgot_password_submitting: "Sending…",
+    back_to_sign_in: "Back to sign in",
+    invite_invalid: "This invitation link is invalid or has expired.",
+    reset_token_invalid: "This reset link is invalid or has expired.",
 }
 
 export default EnglishTranslation;

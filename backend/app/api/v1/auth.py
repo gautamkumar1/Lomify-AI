@@ -1,13 +1,19 @@
+import secrets
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 
-from app.api.deps import CurrentUser, get_current_user_required
+from app.infrastructure.database.models.user_model import UserModel
+
+from app.api.deps import CurrentSuperuser, CurrentUser, get_current_user_required
 from app.core.config import get_settings
 from app.core.dependencies import get_db
+from app.core.email import send_email
 from app.core.security import (
     build_cookie_params,
     create_access_token,
@@ -20,6 +26,8 @@ from app.domain.tenants.service import TenantService
 from app.domain.users.service import UserService
 from app.infrastructure.cache.redis_client import get_redis
 from app.infrastructure.database.context import set_request_tenant_id
+from app.infrastructure.repositories.invite_token_repo import InviteTokenRepository
+from app.infrastructure.repositories.password_reset_token_repo import PasswordResetTokenRepository
 from app.shared.exceptions import (
     BadRequestError,
     invalid_credentials,
@@ -74,6 +82,32 @@ class RegisterBody(BaseModel):
     password: str = Field(..., min_length=8)
     full_name: str | None = None
     tenant_slug: str = Field(..., min_length=1, description="Tenant to register under")
+
+
+class AcceptInviteInfoResponse(BaseModel):
+    email: str
+    tenant_slug: str
+
+
+class SetPasswordBody(BaseModel):
+    token: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=8)
+    confirm_password: str = Field(..., min_length=1)
+
+
+class ForgotPasswordBody(BaseModel):
+    email: EmailStr
+    tenant_slug: str = Field(..., min_length=1)
+
+
+class ResetPasswordBody(BaseModel):
+    token: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=8)
+    confirm_password: str = Field(..., min_length=1)
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 # --- Routes ---
@@ -407,8 +441,9 @@ async def register(
     request: Request,
     body: RegisterBody,
     session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
 ) -> UserMe:
-    """Register a new user in a tenant (by tenant_slug)."""
+    """Register a new user in a tenant (by tenant_slug). Superuser only."""
     ip, user_agent = _client_info(request)
     tenant_svc = TenantService(session)
     tenant = await tenant_svc.get_by_slug(body.tenant_slug)
@@ -445,3 +480,119 @@ async def register(
         is_active=user.is_active,
         is_superuser=user.is_superuser,
     )
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@router.get("/accept-invite", response_model=AcceptInviteInfoResponse)
+async def accept_invite_info(
+    session: Annotated[AsyncSession, Depends(get_db)],
+    token: str = Query(..., min_length=1),
+) -> AcceptInviteInfoResponse:
+    """Validate invite token; return email and tenant slug for the form (does not consume token)."""
+    repo = InviteTokenRepository(session)
+    row = await repo.get_by_token(token)
+    if row is None or row.used_at is not None:
+        raise BadRequestError(detail="Invalid or expired invitation link")
+    if row.expires_at < _utcnow():
+        raise BadRequestError(detail="Invalid or expired invitation link")
+    tenant_svc = TenantService(session)
+    tenant = await tenant_svc.get_by_id(row.tenant_id)
+    if not tenant or not tenant.is_active:
+        raise BadRequestError(detail="Invalid or expired invitation link")
+    return AcceptInviteInfoResponse(email=row.email, tenant_slug=tenant.slug)
+
+
+@router.post("/set-password", response_model=MessageResponse)
+async def set_password_invite(
+    body: SetPasswordBody,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> MessageResponse:
+    """Complete invite: create account with password."""
+    if body.password != body.confirm_password:
+        raise BadRequestError(detail="Passwords do not match")
+    repo = InviteTokenRepository(session)
+    row = await repo.get_by_token(body.token)
+    if row is None or row.used_at is not None:
+        raise BadRequestError(detail="Invalid or expired invitation link")
+    if row.expires_at < _utcnow():
+        raise BadRequestError(detail="Invalid or expired invitation link")
+    await set_request_tenant_id(session, row.tenant_id)
+    user_svc = UserService(session)
+    existing = await user_svc.get_by_email(row.email, row.tenant_id)
+    if existing:
+        raise BadRequestError(detail="An account with this email already exists")
+    await user_svc.create_user(
+        tenant_id=row.tenant_id,
+        email=row.email,
+        password=body.password,
+        full_name=None,
+    )
+    await repo.mark_used(row.id)
+    return MessageResponse(message="Account created. You can now log in.")
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+async def forgot_password(
+    body: ForgotPasswordBody,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> MessageResponse:
+    """Request password reset email (always 200 to avoid user enumeration)."""
+    tenant_svc = TenantService(session)
+    tenant = await tenant_svc.get_by_slug(body.tenant_slug)
+    if not tenant or not tenant.is_active:
+        return MessageResponse(
+            message="If an account exists for this email, you will receive a reset link shortly.",
+        )
+    await set_request_tenant_id(session, tenant.id)
+    user_svc = UserService(session)
+    user = await user_svc.get_by_email(body.email, tenant.id)
+    if not user:
+        return MessageResponse(
+            message="If an account exists for this email, you will receive a reset link shortly.",
+        )
+    settings = get_settings()
+    raw = secrets.token_urlsafe(32)
+    expires_at = _utcnow() + timedelta(hours=1)
+    reset_repo = PasswordResetTokenRepository(session)
+    await reset_repo.create(user_id=user.id, token=raw, expires_at=expires_at)
+    link = f"{settings.frontend_url.rstrip('/')}/reset-password?token={raw}"
+    html = (
+        f'<p>Reset your password using the link below.</p>'
+        f'<p><a href="{link}">Reset your password</a></p>'
+    )
+    await send_email(to=user.email, subject="Reset your password", html_body=html)
+    return MessageResponse(
+        message="If an account exists for this email, you will receive a reset link shortly.",
+    )
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+async def reset_password(
+    body: ResetPasswordBody,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> MessageResponse:
+    """Set a new password using a reset token."""
+    if body.password != body.confirm_password:
+        raise BadRequestError(detail="Passwords do not match")
+    reset_repo = PasswordResetTokenRepository(session)
+    row = await reset_repo.get_by_token(body.token)
+    if row is None or row.used_at is not None:
+        raise BadRequestError(detail="Invalid or expired reset link")
+    if row.expires_at < _utcnow():
+        raise BadRequestError(detail="Invalid or expired reset link")
+    user_svc = UserService(session)
+    r = await session.execute(select(UserModel).where(UserModel.id == row.user_id))
+    umodel = r.scalars().one_or_none()
+    if not umodel:
+        raise BadRequestError(detail="Invalid or expired reset link")
+    await set_request_tenant_id(session, umodel.tenant_id)
+    user = await user_svc.get_by_id(row.user_id, umodel.tenant_id)
+    if not user:
+        raise BadRequestError(detail="Invalid or expired reset link")
+    await user_svc.update_password(user.id, user.tenant_id, body.password)
+    await reset_repo.mark_used(row.id)
+    await reset_repo.invalidate_unused_for_user(user.id)
+    return MessageResponse(message="Password updated. You can now log in.")

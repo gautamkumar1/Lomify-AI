@@ -40,6 +40,9 @@ pydantic-settings
 email-validator
 python-dotenv
 
+# Transactional email (SendGrid)
+sendgrid
+
 # OpenTelemetry (optional; set OTEL_ENABLED=true)
 opentelemetry-sdk
 opentelemetry-instrumentation-fastapi

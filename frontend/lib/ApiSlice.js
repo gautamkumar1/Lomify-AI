@@ -148,6 +148,37 @@ export const apiSlice = createApi({
       }),
     }),
 
+    getAcceptInvite: builder.query({
+      query: (token) => ({
+        url: "/auth/accept-invite",
+        params: { token },
+      }),
+    }),
+
+    postSetPassword: builder.mutation({
+      query: (body) => ({
+        url: "/auth/set-password",
+        method: "POST",
+        body,
+      }),
+    }),
+
+    postForgotPassword: builder.mutation({
+      query: (body) => ({
+        url: "/auth/forgot-password",
+        method: "POST",
+        body,
+      }),
+    }),
+
+    postResetPassword: builder.mutation({
+      query: (body) => ({
+        url: "/auth/reset-password",
+        method: "POST",
+        body,
+      }),
+    }),
+
     // ─── CHAT ─────────────────────────
 
     postChat: builder.mutation({
@@ -205,6 +236,10 @@ export const {
   useLogoutUserMutation,
   useGetMeQuery,
   useRefreshMeMutation,
+  useGetAcceptInviteQuery,
+  usePostSetPasswordMutation,
+  usePostForgotPasswordMutation,
+  usePostResetPasswordMutation,
   usePostChatMutation,
   usePostChatStreamMutation,
   useGetConversationQuery,

@@ -1,15 +1,25 @@
 """Admin-only API (e.g. audit log access). Requires superuser."""
 
-from datetime import datetime
+import secrets
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentSuperuser
+from app.core.config import get_settings
 from app.core.dependencies import get_db
+from app.core.email import send_email
+from app.domain.tenants.service import TenantService
+from app.domain.users.service import UserService
+from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.repositories.audit_repo import AuditRepository
+from app.infrastructure.repositories.invite_token_repo import InviteTokenRepository
+from app.shared.exceptions import BadRequestError
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -35,6 +45,57 @@ class AuditLogItem(BaseModel):
 
 class AuditLogsListResponse(BaseModel):
     logs: list[AuditLogItem]
+
+
+class InviteUserBody(BaseModel):
+    tenant_id: UUID
+    email: EmailStr
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@router.post("/invite-user", response_model=MessageResponse)
+async def invite_user(
+    body: InviteUserBody,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+) -> MessageResponse:
+    """Create an invite token and send email. Enforces tenant seat limit."""
+    tenant_svc = TenantService(session)
+    tenant = await tenant_svc.get_by_id(body.tenant_id)
+    if not tenant or not tenant.is_active:
+        raise BadRequestError(detail="Tenant not found or inactive")
+    await set_request_tenant_id(session, tenant.id)
+    user_svc = UserService(session)
+    count = await user_svc.count_active_for_tenant(tenant.id)
+    if count >= tenant.seat_limit:
+        raise BadRequestError(detail="Seat limit reached")
+    existing = await user_svc.get_by_email(body.email.lower().strip(), tenant.id)
+    if existing:
+        raise BadRequestError(detail="User with this email already exists in this tenant")
+    raw = secrets.token_urlsafe(32)
+    expires_at = _utcnow() + timedelta(hours=72)
+    invite_repo = InviteTokenRepository(session)
+    await invite_repo.create(
+        tenant_id=tenant.id,
+        email=body.email.lower().strip(),
+        token=raw,
+        expires_at=expires_at,
+    )
+    settings = get_settings()
+    link = f"{settings.frontend_url.rstrip('/')}/accept-invite?token={raw}"
+    html = (
+        f"<p>You have been invited to join the platform.</p>"
+        f'<p><a href="{link}">Accept invitation</a></p>'
+    )
+    await send_email(to=body.email.lower().strip(), subject="You've been invited", html_body=html)
+    return MessageResponse(message="Invitation sent")
 
 
 @router.get("/audit-logs", response_model=AuditLogsListResponse)

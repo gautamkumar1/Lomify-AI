@@ -1,123 +1,41 @@
 'use client';
 
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import toast from "react-hot-toast";
 import GuestRoute from "@/components/auth/GuestRoute";
 import AuthLayout from "@/components/auth/AuthLayout";
 import LoginForm from "@/components/auth/LoginForm";
-import RegisterForm from "@/components/auth/RegisterForm";
-
-const TAB_LOGIN = "login";
-const TAB_REGISTER = "register";
-
-const formTransition = {
-  initial: (direction) => ({
-    opacity: 0,
-    x: direction > 0 ? 24 : -24,
-    filter: "blur(4px)",
-  }),
-  animate: {
-    opacity: 1,
-    x: 0,
-    filter: "blur(0px)",
-    transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] },
-  },
-  exit: (direction) => ({
-    opacity: 0,
-    x: direction > 0 ? -24 : 24,
-    filter: "blur(4px)",
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
-  }),
-};
 
 function AuthPageContent() {
   const { t } = useTranslation();
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const tabParam = searchParams.get("tab");
-  const [tab, setTabState] = useState(
-    tabParam === TAB_REGISTER ? TAB_REGISTER : TAB_LOGIN
-  );
-  const [direction, setDirection] = useState(0);
+  const router = useRouter();
+
+  const notice = searchParams.get("notice");
 
   useEffect(() => {
-    const want = tabParam === TAB_REGISTER ? TAB_REGISTER : TAB_LOGIN;
-    setTabState(want);
-  }, [tabParam]);
-
-  const setTab = (nextTab) => {
-    setDirection(nextTab === TAB_REGISTER ? 1 : -1);
-    setTabState(nextTab);
-    const params = new URLSearchParams(searchParams.toString());
-    if (nextTab === TAB_REGISTER) {
-      params.set("tab", TAB_REGISTER);
-    } else {
-      params.delete("tab");
+    if (!notice) return;
+    if (notice === "account_created") {
+      toast.success(t("auth_notice_account_created"));
+    } else if (notice === "password_updated") {
+      toast.success(t("auth_notice_password_updated"));
     }
-    const query = params.toString();
-    router.replace(query ? `/auth?${query}` : "/auth", { scroll: false });
-  };
-
-  const isLogin = tab === TAB_LOGIN;
+    router.replace("/auth", { scroll: false });
+  }, [notice, router, t]);
 
   return (
     <AuthLayout
-      formTag={isLogin ? t("form_tag_secure") : t("form_tag_get_started")}
-      formTitle={
-        isLogin
-          ? t("welcome_back")
-          : t("create_an_account")
-      }
-      formSubtitle={
-        isLogin
-          ? t("sign_in_continue")
-          : t("sign_up_heading")
-      }
-      navLabel={
-        isLogin
-          ? t("no_account")
-          : t("already_account")
-      }
-      navHref={isLogin ? "/auth?tab=register" : "/auth"}
-      navLinkText={
-        isLogin
-          ? t("sign_up")
-          : t("sign_in")
-      }
-      onSwitchAuthMode={() =>
-        setTab(isLogin ? TAB_REGISTER : TAB_LOGIN)
-      }
+      showAccountNav={false}
+      formTag={t("form_tag_secure")}
+      formTitle={t("welcome_back")}
+      formSubtitle={t("sign_in_continue")}
     >
       <div className="lx-form-content">
-        <AnimatePresence mode="wait" initial={false} custom={direction}>
-          {isLogin ? (
-            <motion.div
-              key="login"
-              custom={direction}
-              variants={formTransition}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="lx-form-panel"
-            >
-              <LoginForm onSwitchToRegister={() => setTab(TAB_REGISTER)} />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="register"
-              custom={direction}
-              variants={formTransition}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="lx-form-panel"
-            >
-              <RegisterForm onSwitchToLogin={() => setTab(TAB_LOGIN)} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="lx-form-panel">
+          <LoginForm />
+        </div>
       </div>
     </AuthLayout>
   );

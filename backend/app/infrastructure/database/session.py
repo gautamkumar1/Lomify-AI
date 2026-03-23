@@ -12,7 +12,9 @@ from app.infrastructure.database.models import (  # noqa: F401 — register with
     ConversationModel,
     DocumentChunkModel,
     DocumentModel,
+    InviteTokenModel,
     MessageModel,
+    PasswordResetTokenModel,
     TenantModel,
     UserModel,
 )

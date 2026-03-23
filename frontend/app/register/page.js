@@ -3,17 +3,12 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-export default function RegisterRedirect() {
+export default function RegisterRedirectPage() {
   const router = useRouter();
+
   useEffect(() => {
-    router.replace("/auth?tab=register");
+    router.replace("/auth");
   }, [router]);
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-current mx-auto" />
-        <p className="mt-4 text-sm text-gray-500">Redirecting to sign up…</p>
-      </div>
-    </div>
-  );
+
+  return null;
 }

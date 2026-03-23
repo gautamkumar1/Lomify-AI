@@ -169,6 +169,20 @@ const SwedenTranslation = {
     ticker_4: "Säker som standard ·",
     ticker_5: "SOC2-certifierad ·",
     ticker_6: "Alltid på ·",
+    auth_notice_account_created: "Konto skapat. Du kan nu logga in.",
+    auth_notice_password_updated: "Lösenord uppdaterat. Du kan nu logga in.",
+    accept_invite_title: "Acceptera din inbjudan",
+    accept_invite_subtitle: "Ange ett lösenord för att aktivera ditt konto.",
+    accept_invite_submit: "Aktivera konto",
+    set_password_activating: "Aktiverar…",
+    reset_password_page_title: "Ange nytt lösenord",
+    reset_password_page_subtitle: "Välj ett nytt lösenord för ditt konto.",
+    forgot_password_sent_title: "Kolla din e-post",
+    forgot_password_sent_body: "Om det finns ett konto för denna adress får du snart en återställningslänk.",
+    forgot_password_submitting: "Skickar…",
+    back_to_sign_in: "Tillbaka till inloggning",
+    invite_invalid: "Denna inbjudan är ogiltig eller har gått ut.",
+    reset_token_invalid: "Denna återställningslänk är ogiltig eller har gått ut.",
 }
 
 export default SwedenTranslation;

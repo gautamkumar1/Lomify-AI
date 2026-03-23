@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.database.models.user_model import UserModel
@@ -45,3 +45,25 @@ class UserRepository:
         await self._session.flush()
         await self._session.refresh(user)
         return user
+
+    async def count_active_for_tenant(self, tenant_id: UUID) -> int:
+        q = (
+            select(func.count())
+            .select_from(UserModel)
+            .where(
+                UserModel.tenant_id == tenant_id,
+                UserModel.is_active.is_(True),
+            )
+        )
+        result = await self._session.execute(q)
+        return int(result.scalar_one() or 0)
+
+    async def update_hashed_password(self, user_id: UUID, tenant_id: UUID, hashed_password: str) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(
+                UserModel.id == user_id,
+                UserModel.tenant_id == tenant_id,
+            )
+            .values(hashed_password=hashed_password)
+        )
