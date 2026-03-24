@@ -12,7 +12,6 @@ import { errorFromAPI } from "@/lib/toast";
 export default function ForgotPassword() {
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
-  const [tenantSlug, setTenantSlug] = useState("default");
   const [submitted, setSubmitted] = useState(false);
   const [postForgotPassword, { isLoading }] = usePostForgotPasswordMutation();
 
@@ -22,7 +21,6 @@ export default function ForgotPassword() {
     try {
       await postForgotPassword({
         email: email.trim(),
-        tenant_slug: tenantSlug.trim() || "default",
       }).unwrap();
       setSubmitted(true);
     } catch (err) {
@@ -71,24 +69,6 @@ export default function ForgotPassword() {
                   </p>
                   <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
                     <div className="space-y-4">
-                      <div>
-                        <label
-                          htmlFor="tenant_slug"
-                          className="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1"
-                        >
-                          {t("workspace")}
-                        </label>
-                        <input
-                          id="tenant_slug"
-                          name="tenant_slug"
-                          type="text"
-                          autoComplete="organization"
-                          value={tenantSlug}
-                          onChange={(e) => setTenantSlug(e.target.value)}
-                          className="w-full rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-900 dark:text-zinc-100"
-                          placeholder="default"
-                        />
-                      </div>
                       <div>
                         <label
                           htmlFor="email"

@@ -97,7 +97,7 @@ class SetPasswordBody(BaseModel):
 
 class ForgotPasswordBody(BaseModel):
     email: EmailStr
-    tenant_slug: str = Field(..., min_length=1)
+    tenant_slug: str | None = Field(None, min_length=1)
 
 
 class ResetPasswordBody(BaseModel):
@@ -151,47 +151,39 @@ async def login(
         raise
     except Exception:
         pass  # fail open: allow login attempt if Redis/rate limit check fails
-    if not body.tenant_slug:
-        audit_log(
-            AuditEvent(
-                action="login_failure",
-                outcome="failure",
-                details="tenant_slug_required",
-                ip=ip,
-                user_agent=user_agent,
+    tenant = None
+    tenant_for_rate_limit = body.tenant_slug or "global"
+    if body.tenant_slug:
+        tenant_svc = TenantService(session)
+        tenant = await tenant_svc.get_by_slug(body.tenant_slug)
+        if not tenant:
+            audit_log(
+                AuditEvent(
+                    action="login_failure",
+                    outcome="failure",
+                    details="tenant_not_found",
+                    ip=ip,
+                    user_agent=user_agent,
+                )
             )
-        )
-        raise BadRequestError(detail="tenant_slug is required for login")
-    tenant_svc = TenantService(session)
-    tenant = await tenant_svc.get_by_slug(body.tenant_slug)
-    if not tenant:
-        audit_log(
-            AuditEvent(
-                action="login_failure",
-                outcome="failure",
-                details="tenant_not_found",
-                ip=ip,
-                user_agent=user_agent,
+            raise tenant_not_found()
+        if not tenant.is_active:
+            audit_log(
+                AuditEvent(
+                    action="login_failure",
+                    outcome="failure",
+                    tenant_id=tenant.id,
+                    details="tenant_inactive",
+                    ip=ip,
+                    user_agent=user_agent,
+                )
             )
-        )
-        raise tenant_not_found()
-    if not tenant.is_active:
-        audit_log(
-            AuditEvent(
-                action="login_failure",
-                outcome="failure",
-                tenant_id=tenant.id,
-                details="tenant_inactive",
-                ip=ip,
-                user_agent=user_agent,
-            )
-        )
-        raise BadRequestError(detail="Tenant is inactive")
+            raise BadRequestError(detail="Tenant is inactive")
     # Per-account brute-force limit (same tenant+email)
     try:
         redis = get_redis()
         settings = get_settings()
-        key_account = f"login:account:{body.tenant_slug}:{body.email.lower()}"
+        key_account = f"login:account:{tenant_for_rate_limit}:{body.email.lower()}"
         _, allowed_account = await check_and_increment(
             redis,
             key_account,
@@ -203,7 +195,7 @@ async def login(
                 AuditEvent(
                     action="login_failure",
                     outcome="failure",
-                    tenant_id=tenant.id,
+                    tenant_id=tenant.id if tenant else None,
                     details="rate_limit_exceeded",
                     ip=ip,
                     user_agent=user_agent,
@@ -217,15 +209,45 @@ async def login(
         raise
     except Exception:
         pass
-    await set_request_tenant_id(session, tenant.id)
     user_svc = UserService(session)
-    user = await user_svc.authenticate(body.email, body.password, tenant.id)
+    if body.tenant_slug:
+        await set_request_tenant_id(session, tenant.id)
+        user = await user_svc.authenticate(body.email, body.password, tenant.id)
+    else:
+        users = await user_svc.get_by_email_global(body.email)
+        if not users:
+            audit_log(
+                AuditEvent(
+                    action="login_failure",
+                    outcome="failure",
+                    details="invalid_credentials",
+                    ip=ip,
+                    user_agent=user_agent,
+                )
+            )
+            raise invalid_credentials()
+        if len(users) > 1:
+            audit_log(
+                AuditEvent(
+                    action="login_failure",
+                    outcome="failure",
+                    details="multiple_accounts_for_email",
+                    ip=ip,
+                    user_agent=user_agent,
+                )
+            )
+            raise BadRequestError(
+                detail="Multiple accounts found for this email. Please contact your administrator."
+            )
+        user_match = users[0]
+        await set_request_tenant_id(session, user_match.tenant_id)
+        user = await user_svc.authenticate(body.email, body.password, user_match.tenant_id)
     if not user:
         audit_log(
             AuditEvent(
                 action="login_failure",
                 outcome="failure",
-                tenant_id=tenant.id,
+                tenant_id=tenant.id if tenant else None,
                 details="invalid_credentials",
                 ip=ip,
                 user_agent=user_agent,
@@ -238,7 +260,7 @@ async def login(
                 action="login_failure",
                 outcome="failure",
                 actor_id=user.id,
-                tenant_id=tenant.id,
+                tenant_id=user.tenant_id,
                 details="inactive_user",
                 ip=ip,
                 user_agent=user_agent,
@@ -540,15 +562,22 @@ async def forgot_password(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> MessageResponse:
     """Request password reset email (always 200 to avoid user enumeration)."""
-    tenant_svc = TenantService(session)
-    tenant = await tenant_svc.get_by_slug(body.tenant_slug)
-    if not tenant or not tenant.is_active:
-        return MessageResponse(
-            message="If an account exists for this email, you will receive a reset link shortly.",
-        )
-    await set_request_tenant_id(session, tenant.id)
     user_svc = UserService(session)
-    user = await user_svc.get_by_email(body.email, tenant.id)
+    user = None
+    if body.tenant_slug:
+        tenant_svc = TenantService(session)
+        tenant = await tenant_svc.get_by_slug(body.tenant_slug)
+        if not tenant or not tenant.is_active:
+            return MessageResponse(
+                message="If an account exists for this email, you will receive a reset link shortly.",
+            )
+        await set_request_tenant_id(session, tenant.id)
+        user = await user_svc.get_by_email(body.email, tenant.id)
+    else:
+        users = await user_svc.get_by_email_global(body.email)
+        if len(users) == 1:
+            user = users[0]
+            await set_request_tenant_id(session, user.tenant_id)
     if not user:
         return MessageResponse(
             message="If an account exists for this email, you will receive a reset link shortly.",

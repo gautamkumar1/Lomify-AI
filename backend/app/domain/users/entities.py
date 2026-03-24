@@ -1,4 +1,5 @@
 from uuid import UUID
+from datetime import datetime
 
 
 class User:
@@ -10,6 +11,7 @@ class User:
         full_name: str | None,
         is_active: bool,
         is_superuser: bool,
+        created_at: datetime | None = None,
     ) -> None:
         self.id = id
         self.tenant_id = tenant_id
@@ -17,6 +19,7 @@ class User:
         self.full_name = full_name
         self.is_active = is_active
         self.is_superuser = is_superuser
+        self.created_at = created_at
 
     @classmethod
     def from_model(cls, model: object) -> "User":
@@ -28,4 +31,5 @@ class User:
             full_name=getattr(model, "full_name"),
             is_active=getattr(model, "is_active", True),
             is_superuser=getattr(model, "is_superuser", False),
+            created_at=getattr(model, "created_at", None),
         )

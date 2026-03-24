@@ -1,4 +1,5 @@
 # Database models
+from app.infrastructure.database.models.branch_model import BranchModel
 from app.infrastructure.database.models.tenant_model import TenantModel
 from app.infrastructure.database.models.user_model import UserModel
 from app.infrastructure.database.models.conversation_model import ConversationModel
@@ -10,6 +11,7 @@ from app.infrastructure.database.models.invite_token_model import InviteTokenMod
 from app.infrastructure.database.models.password_reset_token_model import PasswordResetTokenModel
 
 __all__ = [
+    "BranchModel",
     "TenantModel",
     "UserModel",
     "ConversationModel",

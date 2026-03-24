@@ -10,10 +10,33 @@ class TenantService:
     def __init__(self, session: AsyncSession) -> None:
         self._repo = TenantRepository(session)
 
+    async def get_all(self) -> list[Tenant]:
+        models = await self._repo.get_all()
+        return [Tenant.from_model(m) for m in models]
+
     async def get_by_id(self, tenant_id: UUID) -> Tenant | None:
         model = await self._repo.get_by_id(tenant_id)
         return Tenant.from_model(model) if model else None
 
     async def get_by_slug(self, slug: str) -> Tenant | None:
         model = await self._repo.get_by_slug(slug)
+        return Tenant.from_model(model) if model else None
+
+    async def create(
+        self,
+        name: str,
+        slug: str,
+        branch_id: UUID | None,
+        seat_limit: int,
+    ) -> Tenant:
+        model = await self._repo.create(
+            name=name,
+            slug=slug,
+            branch_id=branch_id,
+            seat_limit=seat_limit,
+        )
+        return Tenant.from_model(model)
+
+    async def update(self, tenant_id: UUID, **kwargs: object) -> Tenant | None:
+        model = await self._repo.update(tenant_id=tenant_id, **kwargs)
         return Tenant.from_model(model) if model else None

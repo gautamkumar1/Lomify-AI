@@ -105,7 +105,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
 
-  tagTypes: ["Auth", "Items", "Users"],
+  tagTypes: ["Auth", "Items", "Users", "Documents", "Branches", "Tenants", "AdminUsers", "AuditLogs"],
 
   endpoints: (builder) => ({
     // ─── AUTH ─────────────────────────
@@ -179,6 +179,124 @@ export const apiSlice = createApi({
       }),
     }),
 
+    // ─── ADMIN ─────────────────────────
+
+    getBranches: builder.query({
+      query: () => "/admin/branches",
+      providesTags: (result) => {
+        const branches = result?.branches ?? [];
+        return [
+          ...branches.map((branch) => ({ type: "Branches", id: branch.id })),
+          { type: "Branches", id: "LIST" },
+        ];
+      },
+    }),
+
+    createBranch: builder.mutation({
+      query: (body) => ({
+        url: "/admin/branches",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: [{ type: "Branches", id: "LIST" }],
+    }),
+
+    updateBranch: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `/admin/branches/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "Branches", id: arg.id },
+        { type: "Branches", id: "LIST" },
+      ],
+    }),
+
+    getTenants: builder.query({
+      query: () => "/admin/tenants",
+      providesTags: (result) => {
+        const tenants = result?.tenants ?? [];
+        return [
+          ...tenants.map((tenant) => ({ type: "Tenants", id: tenant.id })),
+          { type: "Tenants", id: "LIST" },
+        ];
+      },
+    }),
+
+    createTenant: builder.mutation({
+      query: (body) => ({
+        url: "/admin/tenants",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: [
+        { type: "Tenants", id: "LIST" },
+        { type: "Branches", id: "LIST" },
+      ],
+    }),
+
+    updateTenant: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `/admin/tenants/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "Tenants", id: arg.id },
+        { type: "Tenants", id: "LIST" },
+      ],
+    }),
+
+    getTenantUsers: builder.query({
+      query: (tenantId) => `/admin/tenants/${tenantId}/users`,
+      providesTags: (result, error, tenantId) => {
+        const users = result?.users ?? [];
+        return [
+          ...users.map((user) => ({ type: "AdminUsers", id: user.id })),
+          { type: "AdminUsers", id: `TENANT-${tenantId}` },
+        ];
+      },
+    }),
+
+    updateUser: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `/admin/users/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "AdminUsers", id: arg.id },
+        { type: "AdminUsers", id: `TENANT-${arg.tenant_id}` },
+        { type: "Tenants", id: arg.tenant_id },
+        { type: "Tenants", id: "LIST" },
+      ],
+    }),
+
+    inviteUser: builder.mutation({
+      query: (body) => ({
+        url: "/admin/invite-user",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "AdminUsers", id: `TENANT-${arg.tenant_id}` },
+        { type: "Tenants", id: arg.tenant_id },
+        { type: "Tenants", id: "LIST" },
+      ],
+    }),
+
+    getAuditLogs: builder.query({
+      query: (params = {}) => ({
+        url: "/admin/audit-logs",
+        params: {
+          limit: 100,
+          ...params,
+        },
+      }),
+      providesTags: [{ type: "AuditLogs", id: "LIST" }],
+    }),
+
     // ─── CHAT ─────────────────────────
 
     postChat: builder.mutation({
@@ -240,6 +358,16 @@ export const {
   usePostSetPasswordMutation,
   usePostForgotPasswordMutation,
   usePostResetPasswordMutation,
+  useGetBranchesQuery,
+  useCreateBranchMutation,
+  useUpdateBranchMutation,
+  useGetTenantsQuery,
+  useCreateTenantMutation,
+  useUpdateTenantMutation,
+  useGetTenantUsersQuery,
+  useUpdateUserMutation,
+  useInviteUserMutation,
+  useGetAuditLogsQuery,
   usePostChatMutation,
   usePostChatStreamMutation,
   useGetConversationQuery,

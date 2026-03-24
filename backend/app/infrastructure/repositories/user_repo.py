@@ -28,6 +28,23 @@ class UserRepository:
         )
         return result.scalars().one_or_none()
 
+    async def get_by_email_global(self, email: str) -> list[UserModel]:
+        result = await self._session.execute(
+            select(UserModel).where(
+                UserModel.email == email,
+                UserModel.is_active.is_(True),
+            )
+        )
+        return list(result.scalars().all())
+
+    async def get_all_for_tenant(self, tenant_id: UUID) -> list[UserModel]:
+        result = await self._session.execute(
+            select(UserModel)
+            .where(UserModel.tenant_id == tenant_id)
+            .order_by(UserModel.created_at.asc())
+        )
+        return list(result.scalars().all())
+
     async def create(
         self,
         tenant_id: UUID,
@@ -66,4 +83,14 @@ class UserRepository:
                 UserModel.tenant_id == tenant_id,
             )
             .values(hashed_password=hashed_password)
+        )
+
+    async def set_active(self, user_id: UUID, tenant_id: UUID, is_active: bool) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(
+                UserModel.id == user_id,
+                UserModel.tenant_id == tenant_id,
+            )
+            .values(is_active=is_active)
         )

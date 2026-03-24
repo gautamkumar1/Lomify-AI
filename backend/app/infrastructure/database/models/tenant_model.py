@@ -1,6 +1,6 @@
 from uuid import UUID, uuid4
 
-from sqlalchemy import Integer, String
+from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,8 +24,15 @@ class TenantModel(Base, TimestampMixin):
         default=10,
         server_default="10",
     )
+    branch_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("branches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     # Optional: for RLS, some setups use a single DB and tenant_id on rows
     # Here we have a tenants table and users.conversations etc. reference tenant_id
 
     users = relationship("UserModel", back_populates="tenant", lazy="selectin")
+    branch = relationship("BranchModel", lazy="selectin")

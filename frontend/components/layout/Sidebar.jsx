@@ -6,7 +6,7 @@ import { useChat } from '@/lib/ChatContext'
 import {
   Brain, ChartColumn, FileText, MessageSquare,
   SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
-  ChevronDown, Users, BarChart2, HeartPulse, Cog, ScrollText, Building2, Lock,
+  ChevronDown, Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LomexAILogo } from '@/Icons/Icons'
@@ -66,13 +66,10 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
 }
 
 const ADMIN_SUB_ITEMS = [
-  { labelKey: 'tenants',        icon: Users,      href: '/admin/tenants' },
-  { labelKey: 'usageAnalytics', icon: BarChart2,  href: '/admin/analytics' },
-  { labelKey: 'systemHealth',   icon: HeartPulse, href: '/admin/system-health' },
-  { labelKey: 'jobQueue',       icon: Cog,        href: '/admin/jobs' },
-  { labelKey: 'logs',           icon: ScrollText, href: '/admin/logs' },
-  { labelKey: 'infrastructure', icon: Building2,  href: '/admin/infrastructure' },
-  { labelKey: 'security',       icon: Lock,       href: '/admin/security' },
+  { labelKey: 'dashboard', icon: LayoutDashboard, href: '/admin' },
+  { labelKey: 'branches',  icon: GitBranch,       href: '/admin/branches' },
+  { labelKey: 'tenants',   icon: Users,           href: '/admin/tenants' },
+  { labelKey: 'auditLogs', icon: ScrollText,      href: '/admin/logs' },
 ]
 
 function AdminSection({ collapsed, pathname, onNavClick, t }) {
@@ -209,6 +206,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   const { data: user } = useGetMeQuery(undefined, { skip: !accessToken })
 
   const isOnChatPage = pathname === '/chat'
+  const isOnAdminPage = pathname.startsWith('/admin')
   const isAdmin = user?.is_superuser === true || user?.admin === true
 
   const handleNewChat = () => {
@@ -243,6 +241,12 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     { href: '/memory', icon: Brain, label: t('memory') },
     { href: '/usage', icon: ChartColumn, label: t('usage') },
     { href: '/settings', icon: Settings, label: t('settings') },
+  ]
+  const adminNavItems = [
+    { href: '/admin', icon: LayoutDashboard, label: t('dashboard') || 'Dashboard' },
+    { href: '/admin/branches', icon: GitBranch, label: t('branches') || 'Branches' },
+    { href: '/admin/tenants', icon: Users, label: t('tenants') || 'Tenants' },
+    { href: '/admin/logs', icon: ScrollText, label: t('auditLogs') || 'Audit Logs' },
   ]
 
   const renderNav = (isMobile = false) => {
@@ -297,37 +301,74 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
 
       {/* Nav */}
       <nav className="flex flex-col gap-0.5 px-2 py-1">
-        {navItems.map(item => (
-          <NavItem
-            key={item.href}
-            href={item.href}
-            icon={item.icon}
-            label={item.label}
-            active={pathname === item.href}
-            collapsed={isCollapsed}
-            onClick={handleNavClick}
-            onClickOverride={item.onClick}
-          />
-        ))}
-
-          {isAdmin && (
-            <div className="mx-1 my-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
-          )}
-
-          {isAdmin && (
-            <AdminSection
+        {isOnAdminPage ? (
+          adminNavItems.map(item => (
+            <NavItem
+              key={item.href}
+              href={item.href}
+              icon={item.icon}
+              label={item.label}
+              active={pathname === item.href}
               collapsed={isCollapsed}
-              pathname={pathname}
-              onNavClick={handleNavClick}
-              t={t}
+              onClick={handleNavClick}
             />
-          )}
+          ))
+        ) : (
+          <>
+            {navItems.map(item => (
+              <NavItem
+                key={item.href}
+                href={item.href}
+                icon={item.icon}
+                label={item.label}
+                active={pathname === item.href}
+                collapsed={isCollapsed}
+                onClick={handleNavClick}
+                onClickOverride={item.onClick}
+              />
+            ))}
+
+            {isAdmin && (
+              <div className="mx-1 my-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+            )}
+
+            {isAdmin && (
+              <AdminSection
+                collapsed={isCollapsed}
+                pathname={pathname}
+                onNavClick={handleNavClick}
+                t={t}
+              />
+            )}
+          </>
+        )}
       </nav>
 
       <div className="flex-1" />
 
         <div className="mx-3 mb-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
         <div className={`px-2 py-3 ${isCollapsed ? 'flex justify-center' : ''}`}>
+        {isOnAdminPage && (
+          <button
+            onClick={() => router.push('/chat')}
+            className={`
+      group relative flex items-center justify-center
+      p-2 rounded-xl
+      text-zinc-400 dark:text-zinc-500
+      hover:text-zinc-700 dark:hover:text-zinc-300
+      hover:bg-zinc-100 dark:hover:bg-zinc-800
+      transition-all duration-150
+      ${!isCollapsed ? 'w-full mb-1' : ''}
+    `}
+            title={t('backToApp') || 'Back to App'}
+          >
+            <ArrowLeft className="w-[17px] h-[17px]" strokeWidth={1.8} />
+            {!isCollapsed && (
+              <span className="ml-2 text-[13px] font-medium">{t('backToApp') || 'Back to App'}</span>
+            )}
+            {isCollapsed && <Tooltip label={t('backToApp') || 'Back to App'} />}
+          </button>
+        )}
         <button
           onClick={handleLogout}
           className={`

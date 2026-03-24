@@ -1,0 +1,238 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { useParams } from 'next/navigation'
+import { useTranslation } from 'react-i18next'
+import {
+  useGetBranchesQuery,
+  useGetTenantUsersQuery,
+  useGetTenantsQuery,
+  useInviteUserMutation,
+  useUpdateTenantMutation,
+  useUpdateUserMutation,
+} from '@/lib/ApiSlice'
+
+export default function TenantDetailPage() {
+  const { t } = useTranslation()
+  const params = useParams()
+  const tenantId = params?.id
+
+  const { data: tenantsData } = useGetTenantsQuery()
+  const { data: branchesData } = useGetBranchesQuery()
+  const { data: usersData } = useGetTenantUsersQuery(tenantId, { skip: !tenantId })
+  const [updateTenant, { isLoading: isUpdatingTenant }] = useUpdateTenantMutation()
+  const [updateUser, { isLoading: isUpdatingUser }] = useUpdateUserMutation()
+  const [inviteUser, { isLoading: isInviting }] = useInviteUserMutation()
+
+  const tenant = useMemo(
+    () => (tenantsData?.tenants ?? []).find((tnt) => tnt.id === tenantId),
+    [tenantsData, tenantId]
+  )
+  const branches = branchesData?.branches ?? []
+  const users = usersData?.users ?? []
+  const activeUsers = users.filter((user) => user.is_active).length
+
+  const [editMode, setEditMode] = useState(false)
+  const [name, setName] = useState('')
+  const [slug, setSlug] = useState('')
+  const [branchId, setBranchId] = useState('')
+  const [seatLimit, setSeatLimit] = useState(10)
+  const [isActive, setIsActive] = useState(true)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  const seedEditValues = () => {
+    if (!tenant) return
+    setName(tenant.name)
+    setSlug(tenant.slug)
+    setBranchId(tenant.branch_id || '')
+    setSeatLimit(tenant.seat_limit)
+    setIsActive(tenant.is_active)
+  }
+
+  const onSaveTenant = async () => {
+    if (!tenant) return
+    setError('')
+    setMessage('')
+    try {
+      await updateTenant({
+        id: tenant.id,
+        name: name.trim(),
+        slug: slug.trim(),
+        branch_id: branchId || null,
+        seat_limit: Math.max(1, Number(seatLimit) || 1),
+        is_active: isActive,
+      }).unwrap()
+      setEditMode(false)
+      setMessage(t('tenantUpdated') || 'Tenant updated')
+    } catch (err) {
+      setError(err?.data?.detail || t('failedToUpdateTenant') || 'Failed to update tenant')
+    }
+  }
+
+  const onToggleUser = async (user) => {
+    if (!tenant) return
+    setError('')
+    try {
+      await updateUser({
+        id: user.id,
+        tenant_id: tenant.id,
+        is_active: !user.is_active,
+      }).unwrap()
+    } catch (err) {
+      setError(err?.data?.detail || t('failedToUpdateUser') || 'Failed to update user')
+    }
+  }
+
+  const onInvite = async () => {
+    if (!tenant) return
+    setError('')
+    setMessage('')
+    try {
+      const res = await inviteUser({ tenant_id: tenant.id, email: inviteEmail.trim() }).unwrap()
+      setMessage(res?.message || t('invitationSent') || 'Invitation sent')
+      setInviteEmail('')
+    } catch (err) {
+      setError(err?.data?.detail || t('failedToSendInvite') || 'Failed to send invite')
+    }
+  }
+
+  if (!tenant) {
+    return <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10 text-sm text-gray-500 dark:text-zinc-400">{t('tenantNotFound') || 'Tenant not found'}</div>
+  }
+
+  const seatLimitReached = activeUsers >= tenant.seat_limit
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
+      <div className="mb-7 flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl md:text-2xl font-semibold text-gray-900 dark:text-zinc-100">{tenant.name}</h1>
+          <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">{t('tenantDetails') || 'Tenant Details'}</p>
+        </div>
+        {!editMode ? (
+          <button
+            onClick={() => {
+              seedEditValues()
+              setEditMode(true)
+            }}
+            className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
+          >
+            {t('edit') || 'Edit'}
+          </button>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              onClick={onSaveTenant}
+              disabled={isUpdatingTenant}
+              className="px-3.5 py-2 rounded-lg text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50"
+            >
+              {t('save') || 'Save'}
+            </button>
+            <button
+              onClick={() => setEditMode(false)}
+              className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
+            >
+              {t('cancel') || 'Cancel'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl p-5 mb-4">
+        {!editMode ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+            <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('name') || 'Name'}:</span> {tenant.name}</p>
+            <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('slugLabel') || 'Slug'}:</span> {tenant.slug}</p>
+            <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('branch') || 'Branch'}:</span> {tenant.branch_name || '-'}</p>
+            <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('seatLimit') || 'Seat Limit'}:</span> {tenant.seat_limit}</p>
+            <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('isActive') || 'Active'}:</span> {tenant.is_active ? (t('yes') || 'Yes') : (t('no') || 'No')}</p>
+            <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('createdAt') || 'Created At'}:</span> {tenant.created_at ? new Date(tenant.created_at).toLocaleString() : '-'}</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input value={name} onChange={(e) => setName(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-transparent text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500" />
+            <input value={slug} onChange={(e) => setSlug(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-transparent text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500" />
+            <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-transparent text-gray-900 dark:text-zinc-100">
+              <option value="">-</option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>{branch.name}</option>
+              ))}
+            </select>
+            <input type="number" min={1} value={seatLimit} onChange={(e) => setSeatLimit(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-transparent text-gray-900 dark:text-zinc-100" />
+            <label className="text-sm text-gray-600 dark:text-zinc-300 flex items-center gap-2">
+              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="accent-zinc-900 dark:accent-zinc-100" />
+              {t('isActive') || 'Active'}
+            </label>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl p-5 mb-4">
+        <h2 className="text-sm font-semibold text-gray-900 dark:text-zinc-100 mb-3">{t('inviteUser') || 'Invite User'}</h2>
+        <div className="flex flex-col md:flex-row gap-2">
+          <input
+            type="email"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            placeholder={t('email_address') || 'email@example.com'}
+            className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-transparent text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500"
+          />
+          <button
+            onClick={onInvite}
+            disabled={isInviting || seatLimitReached || !inviteEmail.trim()}
+            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50"
+          >
+            {t('sendInvite') || 'Send Invite'}
+          </button>
+        </div>
+        {seatLimitReached && <p className="text-xs text-amber-500 mt-2">{t('seatLimitReached') || 'Seat limit reached'}</p>}
+      </div>
+
+      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gray-100 dark:border-zinc-800">
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-zinc-100">{t('usersForTenant') || 'Users'}</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[800px]">
+            <thead className="bg-gray-50 dark:bg-zinc-800/60 border-b border-gray-200 dark:border-zinc-700">
+              <tr>
+                {['email_address', 'full_name', 'isActive', 'admin', 'createdAt', 'actions'].map((key) => (
+                  <th key={key} className="text-left text-[11px] font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wide px-5 py-3">
+                    {t(key) || key}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
+              {users.map((user) => (
+                <tr key={user.id} className={`hover:bg-gray-50 dark:hover:bg-zinc-800/40 ${!user.is_active ? 'opacity-60' : ''}`}>
+                  <td className="px-5 py-3.5 text-gray-900 dark:text-zinc-100">{user.email}</td>
+                  <td className="px-5 py-3.5 text-gray-700 dark:text-zinc-300">{user.full_name || '-'}</td>
+                  <td className="px-5 py-3.5 text-gray-700 dark:text-zinc-300">{user.is_active ? (t('active') || 'Active') : (t('inactive') || 'Inactive')}</td>
+                  <td className="px-5 py-3.5 text-gray-700 dark:text-zinc-300">{user.is_superuser ? (t('yes') || 'Yes') : (t('no') || 'No')}</td>
+                  <td className="px-5 py-3.5 text-gray-500 dark:text-zinc-400">{user.created_at ? new Date(user.created_at).toLocaleString() : '-'}</td>
+                  <td className="px-5 py-3.5">
+                    <button
+                      onClick={() => onToggleUser(user)}
+                      disabled={isUpdatingUser}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium border border-gray-200 dark:border-zinc-700 bg-transparent transition-all duration-150 hover:bg-gray-100 dark:hover:bg-zinc-800 active:scale-95 ${
+                        user.is_active ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
+                      }`}
+                    >
+                      {user.is_active ? (t('deactivate') || 'Deactivate') : (t('activate') || 'Activate')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {message && <p className="text-sm text-emerald-500 mt-3">{message}</p>}
+      {error && <p className="text-sm text-red-500 mt-2">{error}</p>}
+    </div>
+  )
+}

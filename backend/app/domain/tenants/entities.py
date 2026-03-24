@@ -9,12 +9,14 @@ class Tenant:
         slug: str,
         is_active: bool = True,
         seat_limit: int = 10,
+        branch_id: UUID | None = None,
     ) -> None:
         self.id = id
         self.name = name
         self.slug = slug
         self.is_active = is_active
         self.seat_limit = seat_limit
+        self.branch_id = branch_id
 
     @classmethod
     def from_model(cls, model: object) -> "Tenant":
@@ -25,4 +27,5 @@ class Tenant:
             slug=getattr(model, "slug"),
             is_active=getattr(model, "is_active", True),
             seat_limit=getattr(model, "seat_limit", 10),
+            branch_id=getattr(model, "branch_id", None),
         )

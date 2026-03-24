@@ -19,6 +19,14 @@ class UserService:
         model = await self._repo.get_by_email(email, tenant_id)
         return User.from_model(model) if model else None
 
+    async def get_by_email_global(self, email: str) -> list[User]:
+        models = await self._repo.get_by_email_global(email)
+        return [User.from_model(m) for m in models]
+
+    async def get_all_for_tenant(self, tenant_id: UUID) -> list[User]:
+        models = await self._repo.get_all_for_tenant(tenant_id)
+        return [User.from_model(m) for m in models]
+
     async def authenticate(self, email: str, password: str, tenant_id: UUID) -> User | None:
         model = await self._repo.get_by_email(email, tenant_id)
         if not model or not model.is_active:
@@ -49,3 +57,6 @@ class UserService:
     async def update_password(self, user_id: UUID, tenant_id: UUID, password: str) -> None:
         hashed = hash_password(password)
         await self._repo.update_hashed_password(user_id, tenant_id, hashed)
+
+    async def set_active(self, user_id: UUID, tenant_id: UUID, is_active: bool) -> None:
+        await self._repo.set_active(user_id=user_id, tenant_id=tenant_id, is_active=is_active)

@@ -16,7 +16,6 @@ export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [tenant, setTenant] = useState("default");
   const [focused, setFocused] = useState(null);
 
   const handleSubmit = async (e) => {
@@ -33,7 +32,6 @@ export default function LoginForm() {
       const data = await loginUser({
         email,
         password,
-        tenant_slug: tenant,
       }).unwrap();
       Cookies.set("access_token", data.access_token, getAuthCookieOptions());
       Cookies.set("refresh_token", data.refresh_token, getRefreshCookieOptions());
@@ -58,20 +56,6 @@ export default function LoginForm() {
       initial="hidden"
       animate="visible"
     >
-      <motion.div variants={fadeUp} className="lx-field">
-        <label className="lx-label">{t("workspace")}</label>
-        <select
-          value={tenant}
-          onChange={(e) => setTenant(e.target.value)}
-          onFocus={() => setFocused("tenant")}
-          onBlur={() => setFocused(null)}
-          className={`lx-input${focused === "tenant" ? " lx-focused" : ""}`}
-        >
-          <option value="lomex-ai">{t("default")}</option>
-        </select>
-        <div className={`lx-bar${focused === "tenant" ? " lx-bar-on" : ""}`} />
-      </motion.div>
-
       <motion.div variants={fadeUp} className="lx-field">
         <label className="lx-label">{t("email_address")}</label>
         <input
