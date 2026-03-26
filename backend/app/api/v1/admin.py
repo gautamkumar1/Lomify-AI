@@ -6,7 +6,7 @@ from uuid import UUID
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,11 +20,14 @@ from app.domain.tenants.service import TenantService
 from app.domain.users.service import UserService
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.branch_model import BranchModel
+from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.infrastructure.database.models.tenant_model import TenantModel
 from app.infrastructure.database.models.user_model import UserModel
+from app.api.v1.documents import DocumentItem, DocumentsListResponse
 from app.infrastructure.repositories.audit_repo import AuditRepository
 from app.infrastructure.repositories.invite_token_repo import InviteTokenRepository
 from app.shared.exceptions import BadRequestError, NotFoundError
+from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -489,3 +492,187 @@ async def update_user(
         is_active=body.is_active,
     )
     return MessageResponse(message="User updated")
+
+
+class BranchDocumentUploadItem(BaseModel):
+    document_id: UUID
+    tenant_id: UUID | None
+    status: str
+
+
+class BranchDocumentUploadResponse(BaseModel):
+    documents: list[BranchDocumentUploadItem]
+
+
+async def _run_branch_document_ingestion(
+    *,
+    file_content: bytes,
+    filename: str,
+    content_type: str,
+    tenant_id: UUID,
+    user_id: UUID,
+    document_id: UUID,
+) -> None:
+    """Background task: chunk, embed and push document to Azure Search."""
+    from app.infrastructure.database.session import async_session_maker
+    from app.orchestration.document_service import DocumentService
+    from app.llm.azure_openai_service import AzureOpenAIService
+
+    async with async_session_maker() as session:
+        service = DocumentService(session=session, llm_service=AzureOpenAIService())
+        await service.ingest_document(
+            file_content=file_content,
+            filename=filename,
+            content_type=content_type,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            document_id=document_id,
+        )
+
+
+@router.get(
+    "/branches/{branch_id}/documents",
+    response_model=DocumentsListResponse,
+)
+async def list_branch_documents(
+    branch_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+) -> DocumentsListResponse:
+    """List branch-scoped documents (single row model)."""
+    tenant = (
+        await session.execute(select(TenantModel).where(TenantModel.branch_id == branch_id).limit(1))
+    ).scalars().first()
+
+    if not tenant:
+        return DocumentsListResponse(documents=[])
+
+    await set_request_tenant_id(session, tenant.id)
+    rows = (
+        await session.execute(
+            select(DocumentModel)
+            .where(
+                DocumentModel.scope == "branch",
+                DocumentModel.branch_id == branch_id,
+            )
+            .order_by(DocumentModel.created_at.desc())
+        )
+    ).scalars().all()
+
+    return DocumentsListResponse(
+        documents=[
+            DocumentItem(
+                id=doc.id,
+                filename=doc.filename,
+                user_id=doc.user_id,
+                content_type=doc.content_type,
+                scope=doc.scope,
+                status=doc.status,
+                created_at=doc.created_at.isoformat(),
+                chunk_count=doc.chunk_count or 0,
+                file_size=doc.file_size or 0,
+            )
+            for doc in rows
+        ]
+    )
+
+
+@router.post(
+    "/branches/{branch_id}/documents/upload",
+    response_model=BranchDocumentUploadResponse,
+)
+async def upload_branch_document_to_branch(
+    branch_id: UUID,
+    background_tasks: BackgroundTasks,
+    current_user: CurrentSuperuser,
+    session: AsyncSession = Depends(get_db),
+    file: UploadFile = File(..., description="Document file to ingest"),
+) -> BranchDocumentUploadResponse:
+    """Upload a branch-scoped document (single `documents` row) for all branch tenants."""
+    try:
+        content = await file.read()
+        file_size = len(content)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "file_read_error", "message": "Failed to read uploaded file"},
+        )
+
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "empty_file", "message": "Uploaded file is empty"},
+        )
+
+    branch_tenants = (
+        await session.execute(select(TenantModel).where(TenantModel.branch_id == branch_id))
+    ).scalars().all()
+    if not branch_tenants:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "branch_has_no_tenants", "message": "No tenants belong to this branch"},
+        )
+
+    # Pick one tenant in the branch to satisfy RLS for inserting the branch-scoped document row.
+    representative_tenant = branch_tenants[0]
+    filename = file.filename or "upload"
+    content_type = file.content_type or "application/octet-stream"
+
+    # Insert exactly one row for the branch document.
+    await set_request_tenant_id(session, representative_tenant.id)
+    doc = DocumentModel(
+        tenant_id=None,
+        user_id=current_user.id,
+        filename=filename,
+        content_type=content_type,
+        status=DocumentStatus.INDEXING.value,
+        scope="branch",
+        branch_id=branch_id,
+        blob_path=None,
+        chunk_count=0,
+        file_size=file_size,
+    )
+    session.add(doc)
+    await session.flush()
+
+    try:
+        blob_path = upload_document_to_blob(
+            tenant_id=representative_tenant.id,
+            document_id=doc.id,
+            filename=filename,
+            content=content,
+            content_type=content_type,
+        )
+    except Exception:
+        doc.status = DocumentStatus.FAILED.value
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "blob_upload_failed", "message": "Failed to upload file to storage"},
+        )
+
+    doc.blob_path = blob_path
+    await session.commit()
+
+    # Ingest/index chunks for each tenant so Azure Search (tenant_id filter)
+    # returns the branch document context for all tenants in the branch.
+    for tenant in branch_tenants:
+        background_tasks.add_task(
+            _run_branch_document_ingestion,
+            file_content=content,
+            filename=filename,
+            content_type=content_type,
+            tenant_id=tenant.id,
+            user_id=current_user.id,
+            document_id=doc.id,
+        )
+
+    return BranchDocumentUploadResponse(
+        documents=[
+            BranchDocumentUploadItem(
+                document_id=doc.id,
+                tenant_id=None,
+                status=DocumentStatus.INDEXING.value,
+            )
+        ]
+    )

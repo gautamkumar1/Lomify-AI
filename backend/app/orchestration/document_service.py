@@ -104,18 +104,17 @@ class DocumentService:
             raise DocumentIngestionError("No text extracted from document", code="empty_content")
 
         if document_id is not None:
-            result = await self._session.execute(
-                select(DocumentModel).where(
-                    DocumentModel.id == document_id,
-                    DocumentModel.tenant_id == tenant_id,
-                )
-            )
+            # Branch-scoped documents belong to a branch, not a tenant.
+            # For those, we must not enforce document.tenant_id == tenant_id.
+            result = await self._session.execute(select(DocumentModel).where(DocumentModel.id == document_id))
             doc = result.scalars().first()
             if doc is None:
                 raise DocumentIngestionError(
                     "Document not found or tenant mismatch",
                     code="document_not_found",
                 )
+            if doc.scope != "branch" and doc.tenant_id != tenant_id:
+                raise DocumentIngestionError("Document not found or tenant mismatch", code="document_not_found")
         else:
             doc = DocumentModel(
                 tenant_id=tenant_id,
@@ -160,7 +159,15 @@ class DocumentService:
 
         search_chunks = [
             {
-                "id": f"{str(doc.id)}_{chunk.chunk_index}",
+                # Azure Search uses `id` as the document key.
+                # For branch-scoped documents we may ingest into multiple tenants; the
+                # key must therefore include tenant_id to avoid upserts overwriting
+                # each other's chunks.
+                "id": (
+                    f"{str(tenant_id)}_{str(doc.id)}_{chunk.chunk_index}"
+                    if doc.scope == "branch"
+                    else f"{str(doc.id)}_{chunk.chunk_index}"
+                ),
                 "tenant_id": str(tenant_id),
                 "document_id": str(doc.id),
                 "filename": filename,

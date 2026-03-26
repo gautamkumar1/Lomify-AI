@@ -193,7 +193,11 @@ class ChatService:
         rag_ms = 0
         if use_rag:
             rag_start = time.perf_counter()
-            rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
+            rag_messages = await self._build_rag_messages(
+                user_id=user_id,
+                tenant_id=tenant_id,
+                query=message,
+            )
             rag_ms = int((time.perf_counter() - rag_start) * 1000)
 
         behavior_message = self._behavior_system_message()
@@ -317,7 +321,11 @@ class ChatService:
         rag_ms = 0
         if use_rag:
             rag_start = time.perf_counter()
-            rag_messages = await self._build_rag_messages(tenant_id=tenant_id, query=message)
+            rag_messages = await self._build_rag_messages(
+                user_id=user_id,
+                tenant_id=tenant_id,
+                query=message,
+            )
             rag_ms = int((time.perf_counter() - rag_start) * 1000)
 
         behavior_message = self._behavior_system_message()
@@ -530,6 +538,7 @@ class ChatService:
     async def _build_rag_messages(
         self,
         *,
+        user_id: UUID,
         tenant_id: UUID,
         query: str,
     ) -> list[ChatMessage]:
@@ -548,6 +557,7 @@ class ChatService:
             chunks = await service.retrieve_relevant_chunks(
                 query=query,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 top_k=self._rag_top_k,
             )
         except Exception as exc:

@@ -15,6 +15,8 @@ function normalizeDoc(doc) {
   return {
     id:       doc.id,
     name:     doc.filename,
+    userId:   doc.user_id,
+    scope:    doc.scope || 'tenant',
     status:   doc.status,         
     chunks:   doc.chunk_count,
     contentType: doc.content_type,
@@ -27,6 +29,7 @@ export default function DocumentsPage() {
   const { t } = useTranslation()
   const inputRef = useRef(null)
   const [search,    setSearch]    = useState('')
+  const [uploadScope, setUploadScope] = useState('tenant')
   const [localDocs, setLocalDocs] = useState([]) 
 
   const [uploadDocument]   = useUploadDocumentMutation()
@@ -90,6 +93,8 @@ export default function DocumentsPage() {
     const optimistic = fileArr.map((f, i) => ({
       id:        `optimistic-${Date.now()}-${i}`,
       name:      f.name,
+      userId:    null,
+      scope:     uploadScope,
       status:    'PENDING',
       chunks:    null,
       contentType:  f.type,
@@ -104,6 +109,7 @@ export default function DocumentsPage() {
       try {
         const formData = new FormData()
         formData.append('file', file)
+        formData.append('scope', uploadScope)
 
         const result = await uploadDocument(formData)
         if (result.error) throw new Error(result.error.data?.detail || 'Upload failed')
@@ -172,6 +178,20 @@ export default function DocumentsPage() {
               accept=".pdf,.docx,.md,.txt,.yaml,.png,.jpg,.jpeg,.jfif"
               onChange={(e) => { handleUpload(e.target.files); e.target.value = '' }}
             />
+          </div>
+
+          <div className="mb-4">
+            <label className="block text-[12px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+              {t('visibility')}
+            </label>
+            <select
+              value={uploadScope}
+              onChange={(e) => setUploadScope(e.target.value)}
+              className="w-full sm:w-[320px] px-3 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:focus:ring-zinc-700"
+            >
+              <option value="private">{t('privateOnlyMe')}</option>
+              <option value="tenant">{t('sharedWithCompany')}</option>
+            </select>
           </div>
 
           <div className="relative mb-4">

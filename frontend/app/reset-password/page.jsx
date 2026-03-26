@@ -4,7 +4,7 @@ import { Suspense, useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { LomexLogo } from "@/Icons/Icons";
+import { LomexAILogo } from "@/Icons/Icons";
 import GuestRoute from "@/components/auth/GuestRoute";
 import { ArrowLeft } from "lucide-react";
 import { usePostResetPasswordMutation } from "@/lib/ApiSlice";
@@ -57,7 +57,7 @@ function ResetPasswordContent() {
           <div className="w-full max-w-md space-y-8 px-4">
             <div className="text-center">
               <div className="flex justify-center mb-6">
-                <LomexLogo />
+                <LomexAILogo size={40} />
               </div>
               <h2 className="mt-6 text-3xl font-bold text-black dark:text-white">
                 {t("reset_password_page_title")}

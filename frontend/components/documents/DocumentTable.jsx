@@ -5,7 +5,7 @@ import { DocumentIcon } from '@/Icons/Icons'
 import {
   Trash2, ChevronsUpDown, ChevronUp, ChevronDown,
   CheckSquare, Square, FileText, Upload, X,
-  ChevronLeft, ChevronRight, AlertTriangle, Filter,
+  ChevronLeft, ChevronRight, AlertTriangle, Lock, Users,
 } from 'lucide-react'
 
 const PAGE_SIZE = 8
@@ -77,6 +77,38 @@ function SortIcon({ col, sortCol, sortDir }) {
   return sortDir === 'asc'
     ? <ChevronUp   className="w-3 h-3" />
     : <ChevronDown className="w-3 h-3" />
+}
+
+function ScopeBadge({ scope, t }) {
+  if (scope === 'private') {
+    return (
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-semibold">
+        <Lock className="w-3 h-3" strokeWidth={2} />
+        {t('privateShort')}
+      </span>
+    )
+  }
+  if (scope === 'branch') {
+    return (
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20 text-[10px] font-semibold">
+        <Users className="w-3 h-3" strokeWidth={2} />
+        {t('branch') || 'Branch'}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20 text-[10px] font-semibold">
+      <Users className="w-3 h-3" strokeWidth={2} />
+      {t('sharedShort')}
+    </span>
+  )
+}
+
+function shortUserId(userId) {
+  if (!userId) return null
+  const s = String(userId)
+  if (s.length < 12) return s
+  return `${s.slice(0, 8)}...`
 }
 
 function DeleteModal({ target, onConfirm, onCancel, isDeleting }) {
@@ -205,6 +237,7 @@ function Pagination({ page, total, pageSize, onChange }) {
 
 export default function DocumentTable({ documents, onDelete, onUpload }) {
   const { t } = useTranslation()
+  const deletionEnabled = typeof onDelete === 'function'
 
   const [sortCol,      setSortCol]      = useState('uploaded')
   const [sortDir,      setSortDir]      = useState('desc')
@@ -331,7 +364,7 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
     <>
       <div>
         <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-          {selected.size > 0 && (
+          {deletionEnabled && selected.size > 0 && (
             <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-white/4 border border-white/8">
               <span className="text-[12px] text-zinc-400 font-medium">
                 {selected.size} selected
@@ -378,14 +411,16 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                 <thead>
                   <tr className="border-b border-white/5">
                     <th className="pb-3 pr-3 w-8">
-                      <button type="button" onClick={toggleAll} className="text-zinc-600 hover:text-zinc-300 transition-colors">
-                        {allSelected
-                          ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
-                          : someSelected
-                            ? <CheckSquare className="w-3.5 h-3.5 opacity-40" strokeWidth={2} />
-                            : <Square className="w-3.5 h-3.5" strokeWidth={2} />
-                        }
-                      </button>
+                      {deletionEnabled ? (
+                        <button type="button" onClick={toggleAll} className="text-zinc-600 hover:text-zinc-300 transition-colors">
+                          {allSelected
+                            ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
+                            : someSelected
+                              ? <CheckSquare className="w-3.5 h-3.5 opacity-40" strokeWidth={2} />
+                              : <Square className="w-3.5 h-3.5" strokeWidth={2} />
+                          }
+                        </button>
+                      ) : null}
                     </th>
                     {COLS.map(({ key, label, sortable }) => (
                       <th
@@ -422,13 +457,18 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                       >
                         {/* Checkbox */}
                         <td className="py-3.5 pr-3">
-                          <button type="button" onClick={() => toggleRow(doc.id)}
-                            className="text-zinc-700 hover:text-zinc-300 transition-colors">
-                            {isSelected
-                              ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
-                              : <Square className="w-3.5 h-3.5" strokeWidth={2} />
-                            }
-                          </button>
+                          {deletionEnabled ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleRow(doc.id)}
+                              className="text-zinc-700 hover:text-zinc-300 transition-colors"
+                            >
+                              {isSelected
+                                ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
+                                : <Square className="w-3.5 h-3.5" strokeWidth={2} />
+                              }
+                            </button>
+                          ) : null}
                         </td>
 
                         {/* Name */}
@@ -440,6 +480,14 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                             <span className="font-mono text-[12.5px] text-black dark:text-zinc-200 truncate max-w-[130px] md:max-w-[200px]">
                               {doc.name}
                             </span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <ScopeBadge scope={doc.scope} t={t} />
+                            {doc.userId && (
+                              <span className="text-[10px] text-zinc-600">
+                                {t('uploadedBy')} {shortUserId(doc.userId)}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -475,14 +523,16 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
 
                         {/* Delete — opens modal */}
                         <td className="py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(doc)}
-                            className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-all"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
-                          </button>
+                          {deletionEnabled ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(doc)}
+                              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
+                            </button>
+                          ) : null}
                         </td>
                       </tr>
                     )

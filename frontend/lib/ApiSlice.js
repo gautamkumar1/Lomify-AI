@@ -105,7 +105,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
 
-  tagTypes: ["Auth", "Items", "Users", "Documents", "Branches", "Tenants", "AdminUsers", "AuditLogs"],
+  tagTypes: ["Auth", "Items", "Users", "Documents", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments"],
 
   endpoints: (builder) => ({
     // ─── AUTH ─────────────────────────
@@ -297,6 +297,28 @@ export const apiSlice = createApi({
       providesTags: [{ type: "AuditLogs", id: "LIST" }],
     }),
 
+    // ─── BRANCH DOCUMENTS (Admin) ─────────────────────────
+    getBranchDocuments: builder.query({
+      query: (branchId) => `/admin/branches/${branchId}/documents`,
+      providesTags: (result, error, branchId) => [
+        { type: "BranchDocuments", id: branchId },
+        { type: "BranchDocuments", id: "LIST" },
+      ],
+    }),
+
+    uploadBranchDocument: builder.mutation({
+      query: ({ branchId, formData }) => ({
+        url: `/admin/branches/${branchId}/documents/upload`,
+        method: "POST",
+        body: formData,
+        formData: true,
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "BranchDocuments", id: arg.branchId },
+        { type: "BranchDocuments", id: "LIST" },
+      ],
+    }),
+
     // ─── CHAT ─────────────────────────
 
     postChat: builder.mutation({
@@ -368,6 +390,8 @@ export const {
   useUpdateUserMutation,
   useInviteUserMutation,
   useGetAuditLogsQuery,
+  useGetBranchDocumentsQuery,
+  useUploadBranchDocumentMutation,
   usePostChatMutation,
   usePostChatStreamMutation,
   useGetConversationQuery,

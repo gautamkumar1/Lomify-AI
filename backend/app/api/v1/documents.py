@@ -4,9 +4,9 @@ import logging
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field, conint
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser
@@ -17,6 +17,7 @@ from app.infrastructure.blob_storage import delete_document as blob_delete_docum
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
+from app.infrastructure.database.models.tenant_model import TenantModel
 from app.llm.errors import AzureOpenAIError
 from app.orchestration.retrieval_service import RetrievalService
 
@@ -33,7 +34,9 @@ class DocumentUploadResponse(BaseModel):
 class DocumentItem(BaseModel):
     id: UUID
     filename: str
+    user_id: UUID
     content_type: str
+    scope: str
     status: str
     created_at: str
     chunk_count: int
@@ -78,6 +81,7 @@ async def upload_document(
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, File(..., description="Document file to ingest")],
     current_user: CurrentUser,
+    scope: Annotated[str, Form()] = "tenant",
     session: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
     """Upload a document to Azure Blob; Azure AI Search indexer will chunk and embed. Returns document id and status INDEXING."""
@@ -95,6 +99,12 @@ async def upload_document(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "empty_file", "message": "Uploaded file is empty"},
         )
+    scope = (scope or "tenant").strip().lower()
+    if scope not in {"private", "tenant"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "invalid_scope", "message": "scope must be 'private' or 'tenant'"},
+        )
 
     await set_request_tenant_id(session, current_user.tenant_id)
     filename = file.filename or "upload"
@@ -105,6 +115,7 @@ async def upload_document(
         filename=filename,
         content_type=content_type,
         status=DocumentStatus.INDEXING.value,
+        scope=scope,
         blob_path=None,
         chunk_count=0,
         file_size=file_size,
@@ -203,9 +214,32 @@ async def list_documents(
     """Return all documents for the current tenant (chunk_count from DocumentModel; Azure indexer may update it separately)."""
     await set_request_tenant_id(session, current_user.tenant_id)
 
+    tenant_branch_id = await session.execute(
+        select(TenantModel.branch_id).where(TenantModel.id == current_user.tenant_id)
+    )
+    tenant_branch_id = tenant_branch_id.scalar_one_or_none()
+
+    allowed_conditions = [
+        and_(
+            DocumentModel.scope == "tenant",
+            DocumentModel.tenant_id == current_user.tenant_id,
+        ),
+        and_(
+            DocumentModel.scope == "private",
+            DocumentModel.user_id == current_user.id,
+        ),
+    ]
+    if tenant_branch_id is not None:
+        allowed_conditions.append(
+            and_(
+                DocumentModel.scope == "branch",
+                DocumentModel.branch_id == tenant_branch_id,
+            )
+        )
+
     stmt = (
         select(DocumentModel)
-        .where(DocumentModel.tenant_id == current_user.tenant_id)
+        .where(or_(*allowed_conditions))
         .order_by(DocumentModel.created_at.desc())
     )
     result = await session.execute(stmt)
@@ -215,7 +249,9 @@ async def list_documents(
         DocumentItem(
             id=doc.id,
             filename=doc.filename,
+            user_id=doc.user_id,
             content_type=doc.content_type,
+            scope=doc.scope,
             status=doc.status,
             created_at=doc.created_at.isoformat(),
             chunk_count=doc.chunk_count or 0,
@@ -242,7 +278,6 @@ async def delete_document(
     result = await session.execute(
         select(DocumentModel).where(
             DocumentModel.id == document_id,
-            DocumentModel.tenant_id == current_user.tenant_id,
         )
     )
     doc = result.scalars().first()
@@ -263,6 +298,11 @@ async def delete_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "document_not_found", "message": "Document not found"},
+        )
+    if doc.scope not in {"tenant", "private"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "document_scope_forbidden", "message": "Only admin-managed documents can be deleted"},
         )
     if doc.blob_path:
         try:
@@ -316,6 +356,7 @@ async def search_documents(
         chunks = await service.retrieve_relevant_chunks(
             query=body.query,
             tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
             top_k=top_k,
         )
     except AzureOpenAIError as e:

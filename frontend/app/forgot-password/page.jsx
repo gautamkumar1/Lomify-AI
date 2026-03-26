@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { LomexLogo } from "@/Icons/Icons";
+import { LomexAILogo } from "@/Icons/Icons";
 import GuestRoute from "@/components/auth/GuestRoute";
 import { ArrowLeft } from "lucide-react";
 import { usePostForgotPasswordMutation } from "@/lib/ApiSlice";
@@ -42,7 +42,7 @@ export default function ForgotPassword() {
           <div className="w-full max-w-md space-y-8 px-4">
             <div className="text-center">
               <div className="flex justify-center mb-6">
-                <LomexLogo />
+                <LomexAILogo size={40} />
               </div>
               {submitted ? (
                 <>

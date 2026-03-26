@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useRouter } from 'next/navigation'
 import { useCreateBranchMutation, useGetBranchesQuery, useUpdateBranchMutation } from '@/lib/ApiSlice'
 
 export default function BranchesPage() {
   const { t } = useTranslation()
+  const router = useRouter()
   const { data, isLoading } = useGetBranchesQuery()
   const [createBranch, { isLoading: isCreating }] = useCreateBranchMutation()
   const [updateBranch, { isLoading: isUpdating }] = useUpdateBranchMutation()
@@ -117,23 +119,32 @@ export default function BranchesPage() {
                     {branch.created_at ? new Date(branch.created_at).toLocaleString() : '-'}
                   </td>
                   <td className="px-5 py-3.5">
-                  <button
-  onClick={() => onToggle(branch)}
-  disabled={isUpdating}
-  className={`px-2.5 py-1 rounded-md text-xs font-medium 
-    border border-gray-200 dark:border-zinc-700 
-    bg-transparent
-    transition-all duration-150
-    cursor-pointer
-    hover:bg-gray-100 dark:hover:bg-zinc-800
-    active:scale-95
-    ${branch.is_active 
-      ? 'text-red-600 dark:text-red-400' 
-      : 'text-green-600 dark:text-green-400'}
-    disabled:opacity-50 disabled:cursor-not-allowed`}
->
-                      {branch.is_active ? (t('deactivate') || 'Deactivate') : (t('activate') || 'Activate')}
-                    </button>
+                    <div className="flex gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/admin/branches/${branch.id}/documents`)}
+                        className="px-2.5 py-1 rounded-md text-xs font-medium border border-gray-200 dark:border-zinc-700 bg-transparent text-zinc-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 active:scale-95 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {t('documents') || 'Documents'}
+                      </button>
+                      <button
+                        onClick={() => onToggle(branch)}
+                        disabled={isUpdating}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium 
+                          border border-gray-200 dark:border-zinc-700 
+                          bg-transparent
+                          transition-all duration-150
+                          cursor-pointer
+                          hover:bg-gray-100 dark:hover:bg-zinc-800
+                          active:scale-95
+                          ${branch.is_active
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-green-600 dark:text-green-400'}
+                          disabled:opacity-50 disabled:cursor-not-allowed`}
+                      >
+                        {branch.is_active ? (t('deactivate') || 'Deactivate') : (t('activate') || 'Activate')}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
