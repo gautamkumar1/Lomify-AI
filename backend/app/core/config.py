@@ -58,6 +58,16 @@ class Settings(BaseSettings):
             return self.redis_url_override
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
+    @property
+    def celery_broker_url(self) -> str:
+        if self.celery_broker_url_override:
+            return self.celery_broker_url_override
+        url = self.redis_url
+        if url.startswith("rediss://") and "ssl_cert_reqs" not in url:
+            separator = "&" if "?" in url else "?"
+            url = f"{url}{separator}ssl_cert_reqs=none"
+        return url
+
     # Auth — JWT & cookies
     secret_key: str = Field(
         default="change-me-in-production-min-32-chars",
@@ -86,6 +96,11 @@ class Settings(BaseSettings):
     frontend_url: str = Field(
         default="http://116.202.210.102:5003",
         description="Frontend base URL for invite and password-reset links",
+    )
+    celery_broker_url_override: str | None = Field(
+        default=None,
+        alias="CELERY_BROKER_URL",
+        description="Explicit Celery broker URL; if unset, falls back to redis_url with SSL params",
     )
 
     # Cookie
@@ -128,6 +143,10 @@ class Settings(BaseSettings):
         default="2024-02-15-preview",
         description="API version",
     )
+    azure_openai_transcription_deployment: str = Field(
+        default="gpt-4o-transcribe",
+        description="Azure OpenAI deployment name for audio transcription (gpt-4o-transcribe)",
+    )
     azure_openai_max_tokens: int = Field(
         default=2048,
         ge=1,
@@ -135,7 +154,7 @@ class Settings(BaseSettings):
         description="Max completion tokens per chat request; caps response length and can reduce latency.",
     )
     rag_timeout_seconds: float = Field(
-        default=1.5,
+        default=0,
         ge=0,
         description="RAG retrieval timeout in seconds; 0 = no timeout. On timeout, proceed without document context.",
     )

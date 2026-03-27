@@ -11,6 +11,20 @@ try:
 except ImportError:
     DocxDocument = None  # type: ignore[misc, assignment]
 
+AUDIO_CONTENT_TYPES = frozenset(
+    {
+        "audio/mpeg",
+        "audio/mp3",
+        "audio/wav",
+        "audio/x-wav",
+        "audio/wave",
+        "video/mp4",
+        "audio/mp4",
+    }
+)
+
+AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".mp4"})
+
 
 class UnsupportedContentTypeError(Exception):
     """Raised when content_type is not supported for text extraction."""

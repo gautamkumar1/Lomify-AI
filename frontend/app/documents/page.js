@@ -29,6 +29,7 @@ export default function DocumentsPage() {
   const { t } = useTranslation()
   const inputRef = useRef(null)
   const [search,    setSearch]    = useState('')
+  const [scopeFilter, setScopeFilter] = useState('all')
   const [uploadScope, setUploadScope] = useState('tenant')
   const [localDocs, setLocalDocs] = useState([]) 
 
@@ -80,9 +81,20 @@ export default function DocumentsPage() {
     ...serverDocs,
   ]
 
-  const filtered = allDocs.filter((d) =>
+  const searchedDocs = allDocs.filter((d) =>
     d.name.toLowerCase().includes(search.toLowerCase())
   )
+  const tenantDocuments = searchedDocs.filter((d) => d.scope === 'tenant')
+  const privateDocuments = searchedDocs.filter((d) => d.scope === 'private')
+  const branchDocuments = searchedDocs.filter((d) => d.scope === 'branch')
+  const tenantAndPrivateDocuments = searchedDocs.filter((d) => d.scope === 'tenant' || d.scope === 'private')
+
+  const scopeButtons = [
+    { id: 'all', label: t('all') || 'All' },
+    { id: 'tenant', label: t('sharedShort') || 'Tenant' },
+    { id: 'private', label: t('privateShort') || 'Private' },
+    { id: 'branch', label: t('branch') || 'Branch' },
+  ]
 
   // ── Upload ────────────────────────────────────────────────────────────────
 
@@ -212,6 +224,26 @@ export default function DocumentsPage() {
             />
           </div>
 
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            {scopeButtons.map((btn) => {
+              const isActive = scopeFilter === btn.id
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => setScopeFilter(btn.id)}
+                  className={`px-3 py-1.5 rounded-lg border text-[12px] font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                      : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-100 hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              )
+            })}
+          </div>
+
           {/* ── Loading ── */}
           {isLoading && localDocs.length === 0 && (
             <div className="flex items-center justify-center py-16 gap-2 text-zinc-400 dark:text-zinc-500">
@@ -222,8 +254,52 @@ export default function DocumentsPage() {
 
           {/* ── Table ── */}
           {(!isLoading || localDocs.length > 0) && (
-            <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
-              <DocumentTable documents={filtered} onDelete={handleDelete} />
+            <div className="space-y-5">
+              {scopeFilter === 'all' && (tenantAndPrivateDocuments.length > 0 || branchDocuments.length === 0) && (
+                <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
+                  <DocumentTable documents={tenantAndPrivateDocuments} onDelete={handleDelete} />
+                </div>
+              )}
+
+              {scopeFilter === 'all' && branchDocuments.length > 0 && (
+                <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
+                  <div className="mb-3">
+                    <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+                      {t('branchLevelDocuments') || 'Branch-level documents'}
+                    </h2>
+                    <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      {t('branchLevelDocumentsHint') || 'Uploaded by admins for this branch. Only admins can delete these documents.'}
+                    </p>
+                  </div>
+                  <DocumentTable documents={branchDocuments} />
+                </div>
+              )}
+
+              {scopeFilter === 'tenant' && (
+                <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
+                  <DocumentTable documents={tenantDocuments} onDelete={handleDelete} />
+                </div>
+              )}
+
+              {scopeFilter === 'private' && (
+                <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
+                  <DocumentTable documents={privateDocuments} onDelete={handleDelete} />
+                </div>
+              )}
+
+              {scopeFilter === 'branch' && (
+                <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
+                  <div className="mb-3">
+                    <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+                      {t('branchLevelDocuments') || 'Branch-level documents'}
+                    </h2>
+                    <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      {t('branchLevelDocumentsHint') || 'Uploaded by admins for this branch. Only admins can delete these documents.'}
+                    </p>
+                  </div>
+                  <DocumentTable documents={branchDocuments} />
+                </div>
+              )}
             </div>
           )}
 

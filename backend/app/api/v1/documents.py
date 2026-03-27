@@ -237,9 +237,13 @@ async def list_documents(
             )
         )
 
+    from app.infrastructure.document_extraction import AUDIO_CONTENT_TYPES
+    from sqlalchemy import not_
+
     stmt = (
         select(DocumentModel)
         .where(or_(*allowed_conditions))
+        .where(not_(DocumentModel.content_type.in_(AUDIO_CONTENT_TYPES)))
         .order_by(DocumentModel.created_at.desc())
     )
     result = await session.execute(stmt)
@@ -299,10 +303,18 @@ async def delete_document(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "document_not_found", "message": "Document not found"},
         )
+    if doc.scope == "branch":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "branch_document_delete_forbidden",
+                "message": "Branch-level documents can only be deleted by admin",
+            },
+        )
     if doc.scope not in {"tenant", "private"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "document_scope_forbidden", "message": "Only admin-managed documents can be deleted"},
+            detail={"code": "document_scope_forbidden", "message": "Document cannot be deleted from this endpoint"},
         )
     if doc.blob_path:
         try:

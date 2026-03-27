@@ -105,7 +105,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
 
-  tagTypes: ["Auth", "Items", "Users", "Documents", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments"],
+  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments"],
 
   endpoints: (builder) => ({
     // ─── AUTH ─────────────────────────
@@ -319,6 +319,17 @@ export const apiSlice = createApi({
       ],
     }),
 
+    deleteBranchDocument: builder.mutation({
+      query: ({ branchId, documentId }) => ({
+        url: `/admin/branches/${branchId}/documents/${documentId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "BranchDocuments", id: arg.branchId },
+        { type: "BranchDocuments", id: "LIST" },
+      ],
+    }),
+
     // ─── CHAT ─────────────────────────
 
     postChat: builder.mutation({
@@ -367,6 +378,29 @@ deleteDocument: builder.mutation({
   }),
   invalidatesTags: ['Documents'],
 }),
+
+uploadAudio: builder.mutation({
+  query: (formData) => ({
+    url: '/audio/upload',
+    method: 'POST',
+    body: formData,
+    formData: true,
+  }),
+  invalidatesTags: ['Audio'],
+}),
+
+getAudio: builder.query({
+  query: () => '/audio',
+  providesTags: ['Audio'],
+}),
+
+deleteAudio: builder.mutation({
+  query: (documentId) => ({
+    url: `/audio/${documentId}`,
+    method: 'DELETE',
+  }),
+  invalidatesTags: ['Audio'],
+}),
   }),
 });
 
@@ -392,6 +426,7 @@ export const {
   useGetAuditLogsQuery,
   useGetBranchDocumentsQuery,
   useUploadBranchDocumentMutation,
+  useDeleteBranchDocumentMutation,
   usePostChatMutation,
   usePostChatStreamMutation,
   useGetConversationQuery,
@@ -399,4 +434,7 @@ export const {
   useUploadDocumentMutation,
   useGetDocumentsQuery,
   useDeleteDocumentMutation,
+  useUploadAudioMutation,
+  useGetAudioQuery,
+  useDeleteAudioMutation,
 } = apiSlice;

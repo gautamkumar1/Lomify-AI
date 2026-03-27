@@ -1,13 +1,12 @@
-"""Singleton async Redis Cluster client with SSL support for Azure Managed Redis."""
+"""Singleton async Redis client with SSL support for Azure Managed Redis (non-clustered)."""
 import logging
 import asyncio
-from redis.asyncio.cluster import RedisCluster
-from redis.asyncio.cluster import ClusterNode
+from redis.asyncio import Redis
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-_redis: RedisCluster | None = None
+_redis: Redis | None = None
 
 _RETRIES = 5
 _RETRY_DELAY_BASE = 1
@@ -15,7 +14,7 @@ _RETRY_DELAY_CAP = 10
 
 
 async def init_redis() -> None:
-    """Create the singleton RedisCluster client."""
+    """Create the singleton Redis client."""
     global _redis
     if _redis is not None:
         return
@@ -23,15 +22,15 @@ async def init_redis() -> None:
     last_err: Exception | None = None
     for attempt in range(1, _RETRIES + 1):
         try:
-            _redis = RedisCluster.from_url(
+            _redis = Redis.from_url(
                 settings.redis_url,
                 decode_responses=True,
-                ssl_cert_reqs=None,        # Azure uses self-signed certs
+                ssl_cert_reqs="none",
                 socket_connect_timeout=5,
                 socket_timeout=5,
             )
             await _redis.ping()
-            logger.info("Redis Cluster connected: %s", settings.redis_url)
+            logger.info("Redis connected: %s", settings.redis_url)
             return
         except Exception as e:
             last_err = e
@@ -43,8 +42,8 @@ async def init_redis() -> None:
         raise last_err
 
 
-def get_redis() -> RedisCluster:
-    """Return the singleton RedisCluster client."""
+def get_redis() -> Redis:
+    """Return the singleton Redis client."""
     if _redis is None:
         raise RuntimeError("Redis not initialized; call init_redis() at startup")
     return _redis

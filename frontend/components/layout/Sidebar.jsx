@@ -6,7 +6,7 @@ import { useChat } from '@/lib/ChatContext'
 import {
   Brain, ChartColumn, FileText, MessageSquare,
   SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
-  ChevronDown, Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft,
+  ChevronDown, Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LomexAILogo } from '@/Icons/Icons'
@@ -49,7 +49,7 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
         text-[13.5px] font-medium select-none
         transition-all duration-150
         ${active
-          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+          ? 'bg-orange-300 dark:bg-zinc-100 text-zinc-900 dark:text-zinc-900'
           : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
         }
         ${collapsed ? 'justify-center px-2' : ''}
@@ -238,6 +238,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     { href: '/chat', icon: SquarePen, label: t('newChat'), onClick: handleNewChat },
     { href: '/chat/history', icon: MessageSquare, label: t('chatHistory') },
     { href: '/documents', icon: FileText, label: t('documents') },
+    { href: '/audio', icon: Music, label: t('audio') },
     { href: '/memory', icon: Brain, label: t('memory') },
     { href: '/usage', icon: ChartColumn, label: t('usage') },
     { href: '/settings', icon: Settings, label: t('settings') },

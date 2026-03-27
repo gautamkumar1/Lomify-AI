@@ -14,8 +14,8 @@ settings = get_settings()
 
 app = Celery(
     "lomex_workers",
-    broker=settings.redis_url,
-    backend=settings.redis_url,
+    broker=settings.celery_broker_url,
+    backend=settings.celery_broker_url,
     include=[
         "workers.tasks.embedding_task",
         "workers.tasks.transcription_task",
@@ -38,6 +38,13 @@ app.conf.update(
     task_time_limit=600,
     task_soft_time_limit=540,
 )
+app.conf.broker_transport_options = {
+    "visibility_timeout": 3600,
+    "socket_timeout": 30,
+    "socket_connect_timeout": 30,
+    "retry_on_timeout": True,
+    "ssl_cert_reqs": None,
+}
 
 # Audit retention: run daily. To use Beat, run: celery -A workers.celery_app worker -l info -B
 # (same process) or a separate: celery -A workers.celery_app beat -l info

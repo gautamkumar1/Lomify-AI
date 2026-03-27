@@ -6,7 +6,12 @@ import { useTranslation } from 'react-i18next'
 import { Upload, Loader2 } from 'lucide-react'
 
 import DocumentTable from '@/components/documents/DocumentTable'
-import { useGetBranchDocumentsQuery, useUploadBranchDocumentMutation, useGetBranchesQuery } from '@/lib/ApiSlice'
+import {
+  useGetBranchDocumentsQuery,
+  useUploadBranchDocumentMutation,
+  useDeleteBranchDocumentMutation,
+  useGetBranchesQuery,
+} from '@/lib/ApiSlice'
 import { showError, showSuccess } from '@/lib/toast'
 import { getToastMessage } from '@/lib/toastMessages'
 import i18n from '@/lib/i18n'
@@ -41,6 +46,7 @@ export default function BranchDocumentsPage() {
   const inputRef = useRef(null)
 
   const [uploadBranchDocument] = useUploadBranchDocumentMutation()
+  const [deleteBranchDocument] = useDeleteBranchDocumentMutation()
 
   const { data, isLoading, refetch } = useGetBranchDocumentsQuery(branchId, {
     skip: !branchId,
@@ -85,6 +91,16 @@ export default function BranchDocumentsPage() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [refetch])
 
+  const handleDelete = async (documentId) => {
+    if (!branchId || !documentId) return
+    try {
+      await deleteBranchDocument({ branchId, documentId }).unwrap()
+      refetch()
+    } catch (err) {
+      showError('DELETE_FAILED', err?.data?.detail || 'Failed to delete branch document')
+    }
+  }
+
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
       <div className="mb-7 flex items-start justify-between gap-4">
@@ -126,7 +142,11 @@ export default function BranchDocumentsPage() {
 
       {(!isLoading || docs.length > 0) && (
         <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
-          <DocumentTable documents={docs} onUpload={() => inputRef.current?.click()} />
+          <DocumentTable
+            documents={docs}
+            onDelete={handleDelete}
+            onUpload={() => inputRef.current?.click()}
+          />
         </div>
       )}
     </div>

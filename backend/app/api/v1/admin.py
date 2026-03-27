@@ -27,6 +27,8 @@ from app.api.v1.documents import DocumentItem, DocumentsListResponse
 from app.infrastructure.repositories.audit_repo import AuditRepository
 from app.infrastructure.repositories.invite_token_repo import InviteTokenRepository
 from app.shared.exceptions import BadRequestError, NotFoundError
+from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
+from app.infrastructure.blob_storage import delete_document as blob_delete_document
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -676,3 +678,52 @@ async def upload_branch_document_to_branch(
             )
         ]
     )
+
+
+@router.delete(
+    "/branches/{branch_id}/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_branch_document(
+    branch_id: UUID,
+    document_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+) -> None:
+    """Delete a branch-scoped document. Admin only."""
+    tenant = (
+        await session.execute(select(TenantModel).where(TenantModel.branch_id == branch_id).limit(1))
+    ).scalars().first()
+    if tenant:
+        await set_request_tenant_id(session, tenant.id)
+
+    doc = (
+        await session.execute(
+            select(DocumentModel).where(
+                DocumentModel.id == document_id,
+                DocumentModel.scope == "branch",
+                DocumentModel.branch_id == branch_id,
+            )
+        )
+    ).scalars().first()
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_not_found", "message": "Branch document not found"},
+        )
+
+    if doc.blob_path:
+        try:
+            blob_delete_document(doc.blob_path)
+        except Exception:
+            # Continue deleting DB + search chunks even if blob delete fails.
+            pass
+
+    try:
+        search_delete_chunks(str(doc.id))
+    except Exception:
+        # Continue DB delete if search cleanup fails.
+        pass
+
+    await session.delete(doc)
+    await session.commit()

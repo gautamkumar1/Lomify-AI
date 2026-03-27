@@ -350,7 +350,7 @@ export default function ChatInput({ onSend, isStreaming = false, onStop, isLoadi
               isStreaming
                 ? 'bg-red-500 dark:bg-red-600 text-white hover:bg-red-600 dark:hover:bg-red-700'
                 : hasContent
-                ? 'bg-gray-900 dark:bg-white text-white dark:text-[#1a1a1a] hover:bg-gray-700 dark:hover:bg-white/90'
+                ? 'bg-orange-500 dark:bg-white text-zinc-900 dark:text-[#1a1a1a] hover:bg-gray-700 dark:hover:bg-white/90'
                 : 'bg-gray-100 dark:bg-white/10 text-gray-300 dark:text-white/20 cursor-not-allowed'
             }`}
           >
