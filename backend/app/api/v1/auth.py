@@ -22,7 +22,9 @@ from app.core.security import (
 )
 from app.core.rate_limit import check_and_increment
 from app.domain.audit import AuditEvent, audit_log
+from app.domain.branches.service import BranchService
 from app.domain.tenants.service import TenantService
+from app.domain.users.entities import User as UserEntity
 from app.domain.users.service import UserService
 from app.infrastructure.cache.redis_client import get_redis
 from app.infrastructure.database.context import set_request_tenant_id
@@ -68,9 +70,38 @@ class UserMe(BaseModel):
     full_name: str | None
     is_active: bool
     is_superuser: bool
+    tenant_name: str | None = None
+    branch_name: str | None = None
+    created_at: datetime | None = None
 
     class Config:
         from_attributes = True
+
+
+async def _build_user_me(session: AsyncSession, user: UserEntity) -> UserMe:
+    """Resolve tenant / branch display names for settings and profile."""
+    tenant_name: str | None = None
+    branch_name: str | None = None
+    tenant_svc = TenantService(session)
+    tenant = await tenant_svc.get_by_id(user.tenant_id)
+    if tenant:
+        tenant_name = tenant.name
+        if tenant.branch_id:
+            branch_svc = BranchService(session)
+            branch = await branch_svc.get_by_id(tenant.branch_id)
+            if branch:
+                branch_name = branch.name
+    return UserMe(
+        id=str(user.id),
+        tenant_id=str(user.tenant_id),
+        email=user.email,
+        full_name=user.full_name,
+        is_active=user.is_active,
+        is_superuser=user.is_superuser,
+        tenant_name=tenant_name,
+        branch_name=branch_name,
+        created_at=user.created_at,
+    )
 
 
 class RefreshBody(BaseModel):
@@ -446,16 +477,12 @@ async def refresh(
 
 
 @router.get("/me", response_model=UserMe)
-async def me(current_user: CurrentUser) -> UserMe:
-    """Return current authenticated user (tenant_id included)."""
-    return UserMe(
-        id=str(current_user.id),
-        tenant_id=str(current_user.tenant_id),
-        email=current_user.email,
-        full_name=current_user.full_name,
-        is_active=current_user.is_active,
-        is_superuser=current_user.is_superuser,
-    )
+async def me(
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> UserMe:
+    """Return current authenticated user (tenant_id, tenant/branch names included)."""
+    return await _build_user_me(session, current_user)
 
 
 @router.post("/register", response_model=UserMe)
@@ -494,14 +521,7 @@ async def register(
             user_agent=user_agent,
         )
     )
-    return UserMe(
-        id=str(user.id),
-        tenant_id=str(user.tenant_id),
-        email=user.email,
-        full_name=user.full_name,
-        is_active=user.is_active,
-        is_superuser=user.is_superuser,
-    )
+    return await _build_user_me(session, user)
 
 
 def _utcnow() -> datetime:

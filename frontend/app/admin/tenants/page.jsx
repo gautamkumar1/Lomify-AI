@@ -3,6 +3,9 @@
 import { useRouter } from 'next/navigation'
 import { useTranslation } from 'react-i18next'
 import { useGetTenantsQuery } from '@/lib/ApiSlice'
+import { LumaSpin } from '@/components/ui/luma-spin'
+import { PageWrapper } from '@/components/ui/page-wrapper'
+import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
 
 export default function TenantsPage() {
   const router = useRouter()
@@ -12,7 +15,9 @@ export default function TenantsPage() {
   const tenants = data?.tenants ?? []
 
   return (
-    <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
+    <PageWrapper className="h-full min-h-0 flex flex-col">
+    <PageScrollLayout
+      header={(
       <div className="mb-7 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl md:text-2xl font-semibold text-gray-900 dark:text-zinc-100">{t('tenants') || 'Tenants'}</h1>
@@ -25,7 +30,8 @@ export default function TenantsPage() {
           {t('newTenant') || 'New Tenant'}
         </button>
       </div>
-
+      )}
+    >
       <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[850px]">
@@ -39,6 +45,16 @@ export default function TenantsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
+              {isLoading && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center">
+                    <div className="flex flex-col items-center gap-3">
+                      <LumaSpin size="sm" />
+                      <span className="text-[12px] text-zinc-400">{t('loadingEllipsis')}</span>
+                    </div>
+                  </td>
+                </tr>
+              )}
               {!isLoading && tenants.map((tenant) => (
                 <tr
                   key={tenant.id}
@@ -59,6 +75,7 @@ export default function TenantsPage() {
           </table>
         </div>
       </div>
-    </div>
+    </PageScrollLayout>
+    </PageWrapper>
   )
 }

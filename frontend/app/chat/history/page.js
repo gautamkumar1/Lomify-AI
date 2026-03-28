@@ -6,11 +6,15 @@ import AppShell from '@/components/layout/AppShell'
 import { useChat } from '@/lib/ChatContext'
 import { useGetChatHistoryQuery } from '@/lib/ApiSlice'
 import {
-  MessageSquare, Plus, Search, X, Trash2, Loader2,
+  MessageSquare, Plus, Search, X, Trash2,
   SlidersHorizontal, LayoutList, LayoutGrid, Star, CheckSquare, Square,
   ChevronDown,
 } from 'lucide-react'
 import { errorFromAPI } from '@/lib/toast'
+import { motion, AnimatePresence } from 'framer-motion'
+import { LumaSpin } from '@/components/ui/luma-spin'
+import { PageWrapper, itemVariants } from '@/components/ui/page-wrapper'
+import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
 
 // ─────────────────────────────────────────────
 // Helpers
@@ -319,9 +323,11 @@ export default function ChatHistoryPage() {
 
   return (
     <AppShell>
-      <div className="max-w-2xl mx-auto px-4 md:px-8 py-7 md:py-10">
-
-        {/* ── Header ── */}
+      <PageWrapper className="h-full min-h-0 flex flex-col">
+      <PageScrollLayout
+        containerClassName="max-w-2xl mx-auto w-full"
+        header={(
+          <>
         <div className="flex items-start justify-between mb-5 gap-4">
           <div>
             <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
@@ -346,7 +352,6 @@ export default function ChatHistoryPage() {
           </button>
         </div>
 
-        {/* ── Search ── */}
         <div className="relative mb-3">
           <Search
             className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 pointer-events-none"
@@ -462,12 +467,14 @@ export default function ChatHistoryPage() {
             )}
           </div>
         )}
-
+          </>
+        )}
+      >
         {/* ── Loading ── */}
         {isLoading && (
-          <div className="flex items-center justify-center py-20 gap-2 text-zinc-400 dark:text-zinc-500">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span className="text-[13px]">Loading conversations…</span>
+          <div className="flex flex-col items-center justify-center py-20 gap-4">
+            <LumaSpin size="sm" />
+            <span className="text-[12.5px] text-zinc-400 dark:text-zinc-500">Loading conversations…</span>
           </div>
         )}
 
@@ -515,7 +522,8 @@ export default function ChatHistoryPage() {
           </div>
         )}
 
-      </div>
+      </PageScrollLayout>
+      </PageWrapper>
     </AppShell>
   )
 }

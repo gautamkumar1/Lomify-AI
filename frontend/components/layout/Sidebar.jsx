@@ -13,20 +13,27 @@ import { LomexAILogo } from '@/Icons/Icons'
 import Cookies from 'js-cookie'
 import { useState } from 'react'
 import { useLogoutUserMutation, useGetMeQuery } from '@/lib/ApiSlice'
+import { motion, AnimatePresence } from 'framer-motion'
 
 function Tooltip({ label }) {
   return (
-    <span className="
-      pointer-events-none absolute left-full ml-3 z-50
-      px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap
-      bg-zinc-900 dark:bg-zinc-100 text-zinc-100 dark:text-zinc-900
-      shadow-xl shadow-black/20
-      opacity-0 group-hover:opacity-100
-      translate-x-1 group-hover:translate-x-0
-      transition-all duration-200
-    ">
+    <motion.span
+      initial={{ opacity: 0, x: -4 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -4 }}
+      transition={{ duration: 0.14 }}
+      className="
+        pointer-events-none absolute left-full ml-3 z-50
+        px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap
+        bg-zinc-900 dark:bg-zinc-100 text-zinc-100 dark:text-zinc-900
+        shadow-xl shadow-black/20
+        opacity-0 group-hover:opacity-100
+        translate-x-1 group-hover:translate-x-0
+        transition-all duration-200
+      "
+    >
       {label}
-    </span>
+    </motion.span>
   )
 }
 
@@ -47,19 +54,28 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
         group relative flex items-center gap-3
         px-3 py-2 rounded-xl
         text-[13.5px] font-medium select-none
-        transition-all duration-150
+        transition-all duration-200
         ${active
-          ? 'bg-orange-300 dark:bg-zinc-100 text-zinc-900 dark:text-zinc-900'
-          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
+          ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
+          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
         }
         ${collapsed ? 'justify-center px-2' : ''}
       `}
     >
+      {active && (
+        <motion.span
+          layoutId="sidebar-active-pill"
+          className="absolute inset-0 rounded-xl bg-orange-500/10 dark:bg-orange-500/15"
+          transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+        />
+      )}
       <Icon
-        className="w-[17px] h-[17px] shrink-0"
+        className={`w-[17px] h-[17px] shrink-0 relative z-10 transition-colors duration-200 ${active ? 'text-orange-500 dark:text-orange-400' : ''}`}
         strokeWidth={active ? 2.2 : 1.7}
       />
-      {!collapsed && <span className="truncate">{label}</span>}
+      {!collapsed && (
+        <span className="truncate relative z-10">{label}</span>
+      )}
       {collapsed && <Tooltip label={label} />}
     </Link>
   )
@@ -85,10 +101,10 @@ function AdminSection({ collapsed, pathname, onNavClick, t }) {
             group relative flex items-center justify-center w-full
             px-2 py-2 rounded-xl
             text-[13.5px] font-medium select-none
-            transition-all duration-150
+            transition-all duration-200
             ${isAnyAdminActive
-              ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
+              ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
+              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
             }
           `}
         >
@@ -96,47 +112,55 @@ function AdminSection({ collapsed, pathname, onNavClick, t }) {
           <Tooltip label={t('admin')} />
         </button>
 
-        {open && ADMIN_SUB_ITEMS.map(item => {
-          const Icon = item.icon
-          const isActive = pathname === item.href
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onNavClick}
-              className={`
-                group relative flex items-center justify-center w-full
-                px-2 py-2 rounded-xl
-                text-[13.5px] font-medium select-none
-                transition-all duration-150
-                ${isActive
-                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
-                }
-              `}
-            >
-              <Icon className="w-[17px] h-[17px] shrink-0" strokeWidth={isActive ? 2.2 : 1.7} />
-              <Tooltip label={t(item.labelKey)} />
-            </Link>
-          )
-        })}
+        <AnimatePresence>
+          {open && ADMIN_SUB_ITEMS.map((item, i) => {
+            const Icon = item.icon
+            const isActive = pathname === item.href
+            return (
+              <motion.div
+                key={item.href}
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.92 }}
+                transition={{ duration: 0.15, delay: i * 0.04 }}
+              >
+                <Link
+                  href={item.href}
+                  onClick={onNavClick}
+                  className={`
+                    group relative flex items-center justify-center w-full
+                    px-2 py-2 rounded-xl
+                    text-[13.5px] font-medium select-none
+                    transition-all duration-200
+                    ${isActive
+                      ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    }
+                  `}
+                >
+                  <Icon className="w-[17px] h-[17px] shrink-0" strokeWidth={isActive ? 2.2 : 1.7} />
+                  <Tooltip label={t(item.labelKey)} />
+                </Link>
+              </motion.div>
+            )
+          })}
+        </AnimatePresence>
       </>
     )
   }
 
   return (
     <>
-      {/* Admin toggle — exact same pill style as NavItem, with chevron */}
       <button
         onClick={() => setOpen(prev => !prev)}
         className={`
           group relative flex items-center gap-3 w-full
           px-3 py-2 rounded-xl
           text-[13.5px] font-medium select-none
-          transition-all duration-150
+          transition-all duration-200
           ${isAnyAdminActive
-            ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-            : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
+            ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
+            : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
           }
         `}
       >
@@ -145,53 +169,55 @@ function AdminSection({ collapsed, pathname, onNavClick, t }) {
           strokeWidth={isAnyAdminActive ? 2.2 : 1.7}
         />
         <span className="flex-1 text-left truncate">{t('admin')}</span>
-        <ChevronDown
-          className={`
-            w-3.5 h-3.5 shrink-0 transition-transform duration-200
-            ${isAnyAdminActive ? 'text-white/60 dark:text-zinc-900/50' : 'text-zinc-400'}
-            ${open ? 'rotate-180' : ''}
-          `}
-          strokeWidth={2}
-        />
+        <motion.div
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <ChevronDown className="w-3.5 h-3.5 shrink-0 text-zinc-400" strokeWidth={2} />
+        </motion.div>
       </button>
 
-      {/* Sub-items — identical NavItem styling, indented with pl-3 */}
-      <div
-        className={`
-          overflow-hidden transition-all duration-200 ease-in-out
-          ${open ? 'max-h-96 opacity-100 mt-0.5' : 'max-h-0 opacity-0'}
-        `}
-      >
-        <div className="flex flex-col gap-0.5 pl-3">
-          {ADMIN_SUB_ITEMS.map(item => {
-            const Icon = item.icon
-            const isActive = pathname === item.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavClick}
-                className={`
-                  group relative flex items-center gap-3
-                  px-3 py-2 rounded-xl
-                  text-[13.5px] font-medium select-none
-                  transition-all duration-150
-                  ${isActive
-                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
-                  }
-                `}
-              >
-                <Icon
-                  className="w-[17px] h-[17px] shrink-0"
-                  strokeWidth={isActive ? 2.2 : 1.7}
-                />
-                <span className="truncate">{t(item.labelKey)}</span>
-              </Link>
-            )
-          })}
-        </div>
-      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-col gap-0.5 pl-3 pt-0.5">
+              {ADMIN_SUB_ITEMS.map(item => {
+                const Icon = item.icon
+                const isActive = pathname === item.href
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onNavClick}
+                    className={`
+                      group relative flex items-center gap-3
+                      px-3 py-2 rounded-xl
+                      text-[13.5px] font-medium select-none
+                      transition-all duration-200
+                      ${isActive
+                        ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
+                      }
+                    `}
+                  >
+                    <Icon
+                      className="w-[17px] h-[17px] shrink-0"
+                      strokeWidth={isActive ? 2.2 : 1.7}
+                    />
+                    <span className="truncate">{t(item.labelKey)}</span>
+                  </Link>
+                )
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   )
 }
@@ -253,70 +279,57 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   const renderNav = (isMobile = false) => {
     const isCollapsed = collapsed && !isMobile
     return (
-    <div className="flex flex-col h-full">
+      <div className="flex flex-col h-full">
 
-      {/* Header */}
-      <div className={`
-        flex items-center h-14 px-3 shrink-0
-        ${isCollapsed ? 'justify-center' : 'justify-between'}
-      `}>
-        {!isCollapsed && (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <LomexAILogo />
-            <span className="font-semibold text-[15px] tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-              LomexAI
-            </span>
-          </div>
-        )}
+        {/* Header */}
+        <div className={`
+          flex items-center h-[58px] px-3 shrink-0
+          ${isCollapsed ? 'justify-center' : 'justify-between'}
+        `}>
+          {!isCollapsed && (
+            <div className="flex items-center gap-2.5 min-w-0 overflow-hidden">
+              <LomexAILogo />
+              <span className="font-semibold text-[15px] tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                LomexAI
+              </span>
+            </div>
+          )}
 
           {isMobile ? (
             <button
               onClick={onMobileClose}
-              className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all duration-150"
+              className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all duration-200"
               aria-label="Close menu"
             >
               <PanelLeftClose className="w-[17px] h-[17px]" strokeWidth={1.8} />
             </button>
           ) : (
-        <button
-          onClick={onToggle}
-          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`
-            group relative items-center justify-center
-            w-8 h-8 rounded-xl shrink-0
-            text-zinc-400 dark:text-zinc-500
-            hover:text-zinc-700 dark:hover:text-zinc-300
-            hover:bg-zinc-100 dark:hover:bg-zinc-800
-            transition-all duration-150
-            hidden md:flex
-          `}
-        >
-          {isCollapsed
-            ? <PanelLeftOpen className="w-[17px] h-[17px]" strokeWidth={1.8} />
-            : <PanelLeftClose className="w-[17px] h-[17px]" strokeWidth={1.8} />
-          }
-          {isCollapsed && <Tooltip label="Expand sidebar" />}
-        </button>
+            <button
+              onClick={onToggle}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className={`
+                group relative items-center justify-center
+                w-8 h-8 rounded-xl shrink-0
+                text-zinc-400 dark:text-zinc-500
+                hover:text-zinc-700 dark:hover:text-zinc-300
+                hover:bg-zinc-100 dark:hover:bg-zinc-800
+                transition-all duration-200
+                hidden md:flex
+              `}
+            >
+              {isCollapsed
+                ? <PanelLeftOpen className="w-[17px] h-[17px]" strokeWidth={1.8} />
+                : <PanelLeftClose className="w-[17px] h-[17px]" strokeWidth={1.8} />
+              }
+              {isCollapsed && <Tooltip label="Expand sidebar" />}
+            </button>
           )}
-      </div>
+        </div>
 
-      {/* Nav */}
-      <nav className="flex flex-col gap-0.5 px-2 py-1">
-        {isOnAdminPage ? (
-          adminNavItems.map(item => (
-            <NavItem
-              key={item.href}
-              href={item.href}
-              icon={item.icon}
-              label={item.label}
-              active={pathname === item.href}
-              collapsed={isCollapsed}
-              onClick={handleNavClick}
-            />
-          ))
-        ) : (
-          <>
-            {navItems.map(item => (
+        {/* Nav */}
+        <nav className="flex flex-col gap-0.5 px-2 py-1 flex-1 overflow-y-auto">
+          {isOnAdminPage ? (
+            adminNavItems.map((item) => (
               <NavItem
                 key={item.href}
                 href={item.href}
@@ -325,100 +338,127 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                 active={pathname === item.href}
                 collapsed={isCollapsed}
                 onClick={handleNavClick}
-                onClickOverride={item.onClick}
               />
-            ))}
+            ))
+          ) : (
+            <>
+              {navItems.map((item) => (
+                <NavItem
+                  key={item.href}
+                  href={item.href}
+                  icon={item.icon}
+                  label={item.label}
+                  active={pathname === item.href}
+                  collapsed={isCollapsed}
+                  onClick={handleNavClick}
+                  onClickOverride={item.onClick}
+                />
+              ))}
 
-            {isAdmin && (
-              <div className="mx-1 my-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
-            )}
+              {isAdmin && (
+                <div className="mx-1 my-1.5 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+              )}
 
-            {isAdmin && (
-              <AdminSection
-                collapsed={isCollapsed}
-                pathname={pathname}
-                onNavClick={handleNavClick}
-                t={t}
-              />
-            )}
-          </>
-        )}
-      </nav>
-
-      <div className="flex-1" />
-
-        <div className="mx-3 mb-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
-        <div className={`px-2 py-3 ${isCollapsed ? 'flex justify-center' : ''}`}>
-        {isOnAdminPage && (
-          <button
-            onClick={() => router.push('/chat')}
-            className={`
-      group relative flex items-center justify-center
-      p-2 rounded-xl
-      text-zinc-400 dark:text-zinc-500
-      hover:text-zinc-700 dark:hover:text-zinc-300
-      hover:bg-zinc-100 dark:hover:bg-zinc-800
-      transition-all duration-150
-      ${!isCollapsed ? 'w-full mb-1' : ''}
-    `}
-            title={t('backToApp') || 'Back to App'}
-          >
-            <ArrowLeft className="w-[17px] h-[17px]" strokeWidth={1.8} />
-            {!isCollapsed && (
-              <span className="ml-2 text-[13px] font-medium">{t('backToApp') || 'Back to App'}</span>
-            )}
-            {isCollapsed && <Tooltip label={t('backToApp') || 'Back to App'} />}
-          </button>
-        )}
-        <button
-          onClick={handleLogout}
-          className={`
-      group relative flex items-center justify-center
-      p-2 rounded-xl
-      text-zinc-400 dark:text-zinc-500
-      hover:text-zinc-700 dark:hover:text-zinc-300
-      hover:bg-zinc-100 dark:hover:bg-zinc-800
-      transition-all duration-150
-      ${!isCollapsed ? 'w-full' : ''}
-    `}
-          title={t('logout') || 'Logout'}
-        >
-          <LogOut className="w-[17px] h-[17px]" strokeWidth={1.8} />
-          {!isCollapsed && (
-            <span className="ml-2 text-[13px] font-medium">{t('logout') || 'Logout'}</span>
+              {isAdmin && (
+                <AdminSection
+                  collapsed={isCollapsed}
+                  pathname={pathname}
+                  onNavClick={handleNavClick}
+                  t={t}
+                />
+              )}
+            </>
           )}
-          {isCollapsed && <Tooltip label={t('logout') || 'Logout'} />}
-        </button>
+        </nav>
+
+        {/* Footer */}
+        <div>
+          <div className="mx-3 mb-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+          <div className={`px-2 py-3 space-y-0.5 ${isCollapsed ? 'flex flex-col items-center' : ''}`}>
+            {isOnAdminPage && (
+              <button
+                onClick={() => router.push('/chat')}
+                className={`
+                  group relative flex items-center
+                  px-3 py-2 rounded-xl w-full
+                  text-[13px] font-medium
+                  text-zinc-500 dark:text-zinc-400
+                  hover:text-zinc-900 dark:hover:text-zinc-100
+                  hover:bg-zinc-100 dark:hover:bg-zinc-800/80
+                  transition-all duration-200
+                  ${isCollapsed ? 'justify-center px-2' : 'gap-2.5'}
+                `}
+                title={t('backToApp') || 'Back to App'}
+              >
+                <ArrowLeft className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+                {!isCollapsed && <span>{t('backToApp') || 'Back to App'}</span>}
+                {isCollapsed && <Tooltip label={t('backToApp') || 'Back to App'} />}
+              </button>
+            )}
+            <button
+              onClick={handleLogout}
+              className={`
+                group relative flex items-center
+                px-3 py-2 rounded-xl w-full
+                text-[13px] font-medium
+                text-zinc-500 dark:text-zinc-400
+                hover:text-red-600 dark:hover:text-red-400
+                hover:bg-red-50 dark:hover:bg-red-500/10
+                transition-all duration-200
+                ${isCollapsed ? 'justify-center px-2' : 'gap-2.5'}
+              `}
+              title={t('logout') || 'Logout'}
+            >
+              <LogOut className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+              {!isCollapsed && <span>{t('logout') || 'Logout'}</span>}
+              {isCollapsed && <Tooltip label={t('logout') || 'Logout'} />}
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
-  )
-}
+    )
+  }
 
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className={`
-        hidden md:flex flex-col h-screen
-        bg-[#F5F5F3] dark:bg-[#1A1A20]
-        border-r border-zinc-200/50 dark:border-zinc-800/50
-        transition-all duration-200 ease-in-out shrink-0
-        ${collapsed ? 'w-14' : 'w-[220px]'}
-      `}>
+      <aside
+        className={`
+          hidden md:flex flex-col h-screen overflow-hidden
+          bg-[#F7F7F5] dark:bg-[#18181C]
+          border-r border-zinc-200/60 dark:border-zinc-800/50
+          shrink-0
+          transition-[width] duration-200 ease-in-out
+          ${collapsed ? 'w-[56px]' : 'w-[220px]'}
+        `}
+      >
         {renderNav(false)}
       </aside>
 
       {/* Mobile overlay */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={onMobileClose}
-          />
-          <aside className="absolute left-0 top-0 h-full w-[220px] bg-[#F5F5F3] dark:bg-[#1A1A20] shadow-2xl flex flex-col overflow-y-auto">
-            {renderNav(true)}
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 md:hidden">
+            <motion.div
+              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              onClick={onMobileClose}
+            />
+            <motion.aside
+              className="absolute left-0 top-0 h-full w-[220px] bg-[#F7F7F5] dark:bg-[#18181C] shadow-2xl flex flex-col overflow-y-auto"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+            >
+              {renderNav(true)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
     </>
   )
 }

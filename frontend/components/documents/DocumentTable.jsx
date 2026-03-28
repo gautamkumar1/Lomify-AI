@@ -104,13 +104,6 @@ function ScopeBadge({ scope, t }) {
   )
 }
 
-function shortUserId(userId) {
-  if (!userId) return null
-  const s = String(userId)
-  if (s.length < 12) return s
-  return `${s.slice(0, 8)}...`
-}
-
 function DeleteModal({ target, onConfirm, onCancel, isDeleting }) {
   useEffect(() => {
     const h = (e) => { if (e.key === 'Escape') onCancel() }
@@ -483,11 +476,6 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                           </div>
                           <div className="mt-1 flex items-center gap-2">
                             <ScopeBadge scope={doc.scope} t={t} />
-                            {doc.userId && (
-                              <span className="text-[10px] text-zinc-600">
-                                {t('uploadedBy')} {shortUserId(doc.userId)}
-                              </span>
-                            )}
                           </div>
                         </td>
 

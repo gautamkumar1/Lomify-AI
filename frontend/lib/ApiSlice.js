@@ -105,7 +105,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
 
-  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments"],
+  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments", "DashboardStats"],
 
   endpoints: (builder) => ({
     // ─── AUTH ─────────────────────────
@@ -181,6 +181,19 @@ export const apiSlice = createApi({
 
     // ─── ADMIN ─────────────────────────
 
+    getDashboardStats: builder.query({
+      query: () => "/admin/dashboard-stats",
+      providesTags: [{ type: "DashboardStats", id: "STATS" }],
+    }),
+
+    getBranchDetail: builder.query({
+      query: (branchId) => `/admin/branches/${branchId}`,
+      providesTags: (result, error, branchId) => [
+        { type: "Branches", id: branchId },
+        { type: "Branches", id: "LIST" },
+      ],
+    }),
+
     getBranches: builder.query({
       query: () => "/admin/branches",
       providesTags: (result) => {
@@ -198,7 +211,10 @@ export const apiSlice = createApi({
         method: "POST",
         body,
       }),
-      invalidatesTags: [{ type: "Branches", id: "LIST" }],
+      invalidatesTags: [
+        { type: "Branches", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
+      ],
     }),
 
     updateBranch: builder.mutation({
@@ -210,6 +226,7 @@ export const apiSlice = createApi({
       invalidatesTags: (result, error, arg) => [
         { type: "Branches", id: arg.id },
         { type: "Branches", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
       ],
     }),
 
@@ -233,6 +250,7 @@ export const apiSlice = createApi({
       invalidatesTags: [
         { type: "Tenants", id: "LIST" },
         { type: "Branches", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
       ],
     }),
 
@@ -245,6 +263,7 @@ export const apiSlice = createApi({
       invalidatesTags: (result, error, arg) => [
         { type: "Tenants", id: arg.id },
         { type: "Tenants", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
       ],
     }),
 
@@ -283,6 +302,7 @@ export const apiSlice = createApi({
         { type: "AdminUsers", id: `TENANT-${arg.tenant_id}` },
         { type: "Tenants", id: arg.tenant_id },
         { type: "Tenants", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
       ],
     }),
 
@@ -414,6 +434,8 @@ export const {
   usePostSetPasswordMutation,
   usePostForgotPasswordMutation,
   usePostResetPasswordMutation,
+  useGetDashboardStatsQuery,
+  useGetBranchDetailQuery,
   useGetBranchesQuery,
   useCreateBranchMutation,
   useUpdateBranchMutation,

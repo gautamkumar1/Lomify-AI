@@ -2,35 +2,42 @@
 
 import { useState, useRef, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { motion } from 'framer-motion'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
+import UploadModal from '@/components/ui/upload-modal'
 import { useUploadAudioMutation, useGetAudioQuery, useDeleteAudioMutation } from '@/lib/ApiSlice'
-import { Upload, Search, Loader2 } from 'lucide-react'
+import { Upload, Search } from 'lucide-react'
 import { showError, showSuccess, errorFromAPI } from '@/lib/toast'
 import { getToastMessage } from '@/lib/toastMessages'
 import i18n from '@/lib/i18n'
+import { LumaSpin } from '@/components/ui/luma-spin'
+import { PageWrapper, itemVariants } from '@/components/ui/page-wrapper'
+import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
+import { fireCelebration } from '@/lib/confetti'
 
 const POLL_INTERVAL_MS = 3000
+
 function normalizeAudio(doc) {
   return {
-    id: doc.id,
-    name: doc.filename,
-    userId: doc.user_id,
-    scope: doc.scope || 'tenant',
-    status: doc.status,
-    chunks: null,
+    id:          doc.id,
+    name:        doc.filename,
+    userId:      doc.user_id,
+    scope:       doc.scope || 'tenant',
+    status:      doc.status,
+    chunks:      null,
     contentType: doc.content_type,
-    fileSize: doc.file_size || 0,
-    uploaded: doc.created_at.slice(0, 10),
+    fileSize:    doc.file_size || 0,
+    uploaded:    doc.created_at.slice(0, 10),
   }
 }
 
 export default function AudioPage() {
   const { t } = useTranslation()
-  const inputRef = useRef(null)
-  const [search, setSearch] = useState('')
-  const [uploadScope, setUploadScope] = useState('tenant')
+  const [search,    setSearch]    = useState('')
   const [localAudio, setLocalAudio] = useState([])
+  const [modalOpen,  setModalOpen]  = useState(false)
+  const [uploading,  setUploading]  = useState(false)
 
   const [uploadAudio] = useUploadAudioMutation()
   const [deleteAudio] = useDeleteAudioMutation()
@@ -39,6 +46,7 @@ export default function AudioPage() {
     typeof document !== 'undefined' ? !document.hidden : true
   )
   const prevDataRef = useRef(undefined)
+
   useEffect(() => {
     const onVisibilityChange = () => setIsTabVisible(!document.hidden)
     document.addEventListener('visibilitychange', onVisibilityChange)
@@ -47,18 +55,15 @@ export default function AudioPage() {
 
   const { data, isLoading, isError, refetch } = useGetAudioQuery(undefined, {
     pollingInterval: (() => {
-      const prevData = prevDataRef.current
+      const prevData       = prevDataRef.current
       const prevServerAudio = (prevData?.audio_files ?? []).map(normalizeAudio)
-      const prevServerIds = new Set(prevServerAudio.map((d) => d.id))
-      const prevAllAudio = [
+      const prevServerIds   = new Set(prevServerAudio.map((d) => d.id))
+      const prevAllAudio    = [
         ...localAudio.filter((d) => !prevServerIds.has(d.id)),
         ...prevServerAudio,
       ]
       const hasPendingOrProcessing = prevAllAudio.some(
-        (d) =>
-          d._uploading ||
-          d.status === 'PENDING' ||
-          d.status === 'PROCESSING'
+        (d) => d._uploading || d.status === 'PENDING' || d.status === 'PROCESSING'
       )
       return hasPendingOrProcessing && isTabVisible ? POLL_INTERVAL_MS : 0
     })(),
@@ -67,14 +72,12 @@ export default function AudioPage() {
   prevDataRef.current = data
 
   useEffect(() => {
-    if (isError) {
-      errorFromAPI('FAILED_TO_LOAD_DOCUMENTS')
-    }
+    if (isError) errorFromAPI('FAILED_TO_LOAD_DOCUMENTS')
   }, [isError])
 
   const serverAudio = useMemo(() => (data?.audio_files ?? []).map(normalizeAudio), [data])
-  const serverIds = new Set(serverAudio.map((d) => d.id))
-  const allAudio = [
+  const serverIds   = new Set(serverAudio.map((d) => d.id))
+  const allAudio    = [
     ...localAudio.filter((d) => !serverIds.has(d.id)),
     ...serverAudio,
   ]
@@ -83,44 +86,46 @@ export default function AudioPage() {
     d.name.toLowerCase().includes(search.toLowerCase())
   )
 
-  const handleUpload = async (files) => {
+  const handleUpload = async (files, scope) => {
     const fileArr = Array.from(files)
     if (!fileArr.length) return
+    setUploading(true)
 
     const optimistic = fileArr.map((f, i) => ({
-      id: `optimistic-${Date.now()}-${i}`,
-      name: f.name,
-      userId: null,
-      scope: uploadScope,
-      status: 'PENDING',
-      chunks: null,
+      id:          `optimistic-${Date.now()}-${i}`,
+      name:        f.name,
+      userId:      null,
+      scope,
+      status:      'PENDING',
+      chunks:      null,
       contentType: f.type,
-      fileSize: f.size || 0,
-      uploaded: new Date().toISOString().slice(0, 10),
-      _uploading: true,
+      fileSize:    f.size || 0,
+      uploaded:    new Date().toISOString().slice(0, 10),
+      _uploading:  true,
     }))
     setLocalAudio((prev) => [...optimistic, ...prev])
 
+    let successCount = 0
     await Promise.all(fileArr.map(async (file, idx) => {
       const tempId = optimistic[idx].id
       try {
         const formData = new FormData()
         formData.append('file', file)
-        formData.append('scope', uploadScope)
-
+        formData.append('scope', scope)
         const result = await uploadAudio(formData)
         if (result.error) throw new Error(result.error.data?.detail || 'Upload failed')
-
         setLocalAudio((prev) => prev.filter((d) => d.id !== tempId))
-        const successMsg = getToastMessage('UPLOAD_SUCCESS', i18n.language)
-        showSuccess('UPLOAD_SUCCESS', `${file.name} ${successMsg}`)
+        showSuccess('UPLOAD_SUCCESS', `${file.name} ${getToastMessage('UPLOAD_SUCCESS', i18n.language)}`)
+        successCount++
         refetch()
       } catch (err) {
         setLocalAudio((prev) => prev.filter((d) => d.id !== tempId))
-        const errorMsg = err.message || getToastMessage('UPLOAD_FAILED', i18n.language)
-        showError('UPLOAD_FAILED', `${file.name}: ${errorMsg}`)
+        showError('UPLOAD_FAILED', `${file.name}: ${err.message || getToastMessage('UPLOAD_FAILED', i18n.language)}`)
       }
     }))
+
+    setUploading(false)
+    if (successCount > 0) fireCelebration()
   }
 
   const handleDelete = async (id) => {
@@ -132,92 +137,95 @@ export default function AudioPage() {
       await deleteAudio(id).unwrap()
       setLocalAudio((prev) => prev.filter((d) => d.id !== id))
       refetch()
-    } catch (err) {
-      console.error('Delete failed:', err)
+    } catch {
       refetch()
     }
   }
 
   return (
     <AppShell>
-      <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
-        <div className="flex items-start justify-between mb-7 gap-4">
-          <div>
-            <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
-              {t('audioTitle')}
-            </h1>
-            <p className="text-[13px] text-zinc-400 dark:text-zinc-500 mt-0.5 hidden sm:block">
-              {t('audioSubtitle')}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="
-              flex items-center gap-1.5 bg-zinc-900 dark:bg-zinc-700 text-white
-              text-[13px] font-medium px-3.5 py-2 rounded-lg
-              hover:bg-zinc-700 dark:hover:bg-zinc-600 active:scale-95
-              transition-all duration-150 shadow-sm shrink-0
-            "
-          >
-            <Upload className="w-3.5 h-3.5" strokeWidth={2.2} />
-            {t('upload')}
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            className="hidden"
-            accept=".mp3,.wav,.mp4"
-            onChange={(e) => { handleUpload(e.target.files); e.target.value = '' }}
-          />
-        </div>
+      <PageWrapper className="h-full min-h-0 flex flex-col">
+        <PageScrollLayout
+          header={(
+            <>
+              <motion.div variants={itemVariants} className="flex items-start justify-between mb-7 gap-4">
+                <div>
+                  <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
+                    {t('audioTitle')}
+                  </h1>
+                  <p className="text-[13px] text-zinc-400 dark:text-zinc-500 mt-0.5 hidden sm:block">
+                    {t('audioSubtitle')}
+                  </p>
+                </div>
+                <motion.button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="
+                    flex items-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900
+                    text-[13px] font-semibold px-4 py-2 rounded-xl
+                    hover:bg-zinc-700 dark:hover:bg-zinc-100
+                    transition-colors duration-150 shadow-sm shrink-0
+                  "
+                >
+                  <Upload className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  Upload
+                </motion.button>
+              </motion.div>
 
-        <div className="mb-4">
-          <label className="block text-[12px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
-            {t('visibility')}
-          </label>
-          <select
-            value={uploadScope}
-            onChange={(e) => setUploadScope(e.target.value)}
-            className="w-full sm:w-[320px] px-3 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:focus:ring-zinc-700"
-          >
-            <option value="private">{t('privateOnlyMe')}</option>
-            <option value="tenant">{t('sharedWithCompany')}</option>
-          </select>
-        </div>
+              <motion.div variants={itemVariants} className="relative mb-5">
+                <Search
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 pointer-events-none"
+                  strokeWidth={2}
+                />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t('searchAudio') || 'Search audio…'}
+                  className="
+                    w-full pl-10 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700/70 rounded-xl
+                    text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-white/[0.03]
+                    placeholder-zinc-400 dark:placeholder-zinc-600
+                    focus:outline-none focus:ring-2 focus:ring-orange-200 dark:focus:ring-orange-900/40
+                    focus:border-orange-300 dark:focus:border-orange-800
+                    transition-all duration-200
+                  "
+                />
+              </motion.div>
+            </>
+          )}
+        >
+          {isLoading && localAudio.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-24 gap-5">
+              <LumaSpin size="md" />
+            </div>
+          )}
 
-        <div className="relative mb-4">
-          <Search
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 pointer-events-none"
-            strokeWidth={2}
-          />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('searchAudio')}
-            className="
-              w-full pl-10 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl
-              text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-800 placeholder-zinc-400 dark:placeholder-zinc-500
-              focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:focus:ring-zinc-700 focus:border-zinc-400 dark:focus:border-zinc-600
-              transition-all duration-150
-            "
-          />
-        </div>
+          {(!isLoading || localAudio.length > 0) && (
+            <motion.div variants={itemVariants}>
+              <div className="bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/60 rounded-xl p-4 md:p-5 shadow-sm">
+                <DocumentTable
+                  documents={filtered}
+                  onDelete={handleDelete}
+                  onUpload={() => setModalOpen(true)}
+                />
+              </div>
+            </motion.div>
+          )}
+        </PageScrollLayout>
+      </PageWrapper>
 
-        {isLoading && localAudio.length === 0 && (
-          <div className="flex items-center justify-center py-16 gap-2 text-zinc-400 dark:text-zinc-500">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span className="text-[13px]">Loading audio files…</span>
-          </div>
-        )}
-
-        {(!isLoading || localAudio.length > 0) && (
-          <div className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 md:p-5">
-            <DocumentTable documents={filtered} onDelete={handleDelete} />
-          </div>
-        )}
-      </div>
+      <UploadModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onUpload={handleUpload}
+        uploading={uploading}
+        type="audio"
+        title="Upload audio files"
+        subtitle="Drag & drop or click to select audio files"
+        accept=".mp3,.wav,.mp4"
+      />
     </AppShell>
   )
 }

@@ -81,6 +81,34 @@ class BranchesListResponse(BaseModel):
     branches: list[BranchResponse]
 
 
+class UserCountByMonth(BaseModel):
+    month: str  # YYYY-MM
+    count: int
+
+
+class UsersPerBranchItem(BaseModel):
+    branch_id: str
+    branch_name: str
+    user_count: int
+
+
+class DashboardStatsResponse(BaseModel):
+    total_users: int
+    total_tenants: int
+    tenants_active: int
+    tenants_inactive: int
+    branches_active: int
+    branches_inactive: int
+    users_by_month: list[UserCountByMonth]
+    users_per_branch: list[UsersPerBranchItem]
+
+
+class BranchDetailResponse(BaseModel):
+    branch: BranchResponse
+    tenant_count: int
+    user_count: int
+
+
 class CreateBranchBody(BaseModel):
     name: str
     description: str | None = None
@@ -232,6 +260,82 @@ async def invite_user(
     return MessageResponse(message="Invitation sent")
 
 
+@router.get("/dashboard-stats", response_model=DashboardStatsResponse)
+async def get_dashboard_stats(
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+) -> DashboardStatsResponse:
+    """Aggregated metrics for the admin dashboard (charts + KPIs)."""
+    total_users = int((await session.execute(select(func.count(UserModel.id)))).scalar() or 0)
+    total_tenants = int((await session.execute(select(func.count(TenantModel.id)))).scalar() or 0)
+    tenants_active = int(
+        (await session.execute(select(func.count(TenantModel.id)).where(TenantModel.is_active.is_(True)))).scalar()
+        or 0
+    )
+    tenants_inactive = max(0, total_tenants - tenants_active)
+    branches_active = int(
+        (await session.execute(select(func.count(BranchModel.id)).where(BranchModel.is_active.is_(True)))).scalar()
+        or 0
+    )
+    branches_inactive = int(
+        (await session.execute(select(func.count(BranchModel.id)).where(BranchModel.is_active.is_(False)))).scalar()
+        or 0
+    )
+
+    # Last ~6 months of user sign-ups (grouped by calendar month).
+    # Use one shared `month_start` expression for SELECT / GROUP BY / ORDER BY — PostgreSQL
+    # rejects GROUP BY when `to_char(date_trunc(...))` in SELECT does not exactly match the
+    # grouped expression (SQLAlchemy otherwise emitted separate date_trunc() trees).
+    six_months_ago = _utcnow() - timedelta(days=185)
+    month_start = func.date_trunc("month", UserModel.created_at)
+    month_rows = (
+        await session.execute(
+            select(
+                func.to_char(month_start, "YYYY-MM").label("ym"),
+                func.count(UserModel.id),
+            )
+            .where(UserModel.created_at >= six_months_ago)
+            .group_by(month_start)
+            .order_by(month_start.asc())
+        )
+    ).all()
+
+    users_by_month = [UserCountByMonth(month=str(r[0]), count=int(r[1])) for r in month_rows]
+
+    # Users per branch (tenants linked to branch)
+    per_branch_rows = (
+        await session.execute(
+            select(TenantModel.branch_id, func.count(UserModel.id))
+            .select_from(UserModel)
+            .join(TenantModel, TenantModel.id == UserModel.tenant_id)
+            .where(TenantModel.branch_id.isnot(None))
+            .group_by(TenantModel.branch_id)
+        )
+    ).all()
+    counts_by_branch = {row[0]: int(row[1]) for row in per_branch_rows}
+
+    branch_models = await BranchService(session).get_all_including_inactive()
+    users_per_branch = [
+        UsersPerBranchItem(
+            branch_id=str(b.id),
+            branch_name=b.name,
+            user_count=counts_by_branch.get(b.id, 0),
+        )
+        for b in sorted(branch_models, key=lambda x: x.name.lower())
+    ]
+
+    return DashboardStatsResponse(
+        total_users=total_users,
+        total_tenants=total_tenants,
+        tenants_active=tenants_active,
+        tenants_inactive=tenants_inactive,
+        branches_active=branches_active,
+        branches_inactive=branches_inactive,
+        users_by_month=users_by_month,
+        users_per_branch=users_per_branch,
+    )
+
+
 @router.get("/audit-logs", response_model=AuditLogsListResponse)
 async def list_audit_logs(
     current_user: CurrentSuperuser,
@@ -283,6 +387,45 @@ async def list_branches(
     svc = BranchService(session)
     branches = await svc.get_all_including_inactive()
     return BranchesListResponse(branches=[BranchResponse.model_validate(b) for b in branches])
+
+
+@router.get("/branches/{branch_id}", response_model=BranchDetailResponse)
+async def get_branch_detail(
+    branch_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+) -> BranchDetailResponse:
+    """Branch metadata plus tenant and user counts for the detail page."""
+    svc = BranchService(session)
+    branch = await svc.get_by_id(branch_id)
+    if not branch:
+        raise NotFoundError(detail="Branch not found")
+
+    tenant_count = int(
+        (
+            await session.execute(
+                select(func.count(TenantModel.id)).where(TenantModel.branch_id == branch_id)
+            )
+        ).scalar()
+        or 0
+    )
+    user_count = int(
+        (
+            await session.execute(
+                select(func.count(UserModel.id))
+                .select_from(UserModel)
+                .join(TenantModel, TenantModel.id == UserModel.tenant_id)
+                .where(TenantModel.branch_id == branch_id)
+            )
+        ).scalar()
+        or 0
+    )
+
+    return BranchDetailResponse(
+        branch=BranchResponse.model_validate(branch),
+        tenant_count=tenant_count,
+        user_count=user_count,
+    )
 
 
 @router.post("/branches", response_model=BranchResponse)
