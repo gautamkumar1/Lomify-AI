@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X, Upload, FileText, Music, Image, File,
@@ -53,14 +54,15 @@ export default function UploadModal({
   accept,
   uploading = false,
 }) {
+  const { t } = useTranslation()
   const [files,     setFiles]     = useState([])
-  const [scope,     setScope]     = useState('tenant')
+  const [scope,     setScope]     = useState('private')
   const [dragging,  setDragging]  = useState(false)
   const inputRef = useRef(null)
 
   /* reset on open */
   useEffect(() => {
-    if (open) { setFiles([]); setScope('tenant') }
+    if (open) { setFiles([]); setScope('private') }
   }, [open])
 
   /* close on Escape */
@@ -94,8 +96,8 @@ export default function UploadModal({
   }
 
   const scopeOptions = [
-    { value: 'private', label: 'Private',       sub: 'Only you',         Icon: Lock  },
-    { value: 'tenant',  label: 'Share with org', sub: 'Everyone in org',  Icon: Users },
+    { value: 'private', label: t('privateShort'), sub: t('uploadScopeOnlyYou'), Icon: Lock },
+    { value: 'tenant', label: t('sharedWithCompanyShort'), sub: t('uploadScopeOrgWide'), Icon: Users },
   ]
 
   return (
@@ -240,7 +242,7 @@ export default function UploadModal({
               {/* ── Visibility ── */}
               <div>
                 <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2">
-                  Visibility
+                  {t('visibility')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {scopeOptions.map(({ value, label, sub, Icon }) => {

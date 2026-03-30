@@ -71,7 +71,7 @@ async def upload_audio_file(
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, File(...)],
     current_user: CurrentUser,
-    scope: Annotated[str, Form()] = "tenant",
+    scope: Annotated[str, Form()] = "private",
     session: AsyncSession = Depends(get_db),
 ) -> AudioUploadResponse:
     """Upload an audio file → store in Blob under audio/ → trigger Celery transcription task."""
@@ -98,7 +98,7 @@ async def upload_audio_file(
             detail={"code": "empty_file", "message": "Uploaded file is empty"},
         )
 
-    scope = (scope or "tenant").strip().lower()
+    scope = (scope or "private").strip().lower()
     if scope not in {"private", "tenant"}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -56,7 +56,7 @@ class DocumentModel(Base):
     blob_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
     file_size: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
-    scope: Mapped[str] = mapped_column(String(20), nullable=False, default="tenant", server_default="tenant")
+    scope: Mapped[str] = mapped_column(String(20), nullable=False, default="private", server_default="private")
     branch_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("branches.id", ondelete="SET NULL"),

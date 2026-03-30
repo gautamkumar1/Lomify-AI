@@ -6,7 +6,7 @@ import { useChat } from '@/lib/ChatContext'
 import {
   Brain, ChartColumn, FileText, MessageSquare,
   SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
-  ChevronDown, Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music,
+  ChevronDown, Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music, BarChart3,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LomexAILogo } from '@/Icons/Icons'
@@ -86,6 +86,7 @@ const ADMIN_SUB_ITEMS = [
   { labelKey: 'branches',  icon: GitBranch,       href: '/admin/branches' },
   { labelKey: 'tenants',   icon: Users,           href: '/admin/tenants' },
   { labelKey: 'auditLogs', icon: ScrollText,      href: '/admin/logs' },
+  { labelKey: 'tokenUsage', icon: BarChart3,      href: '/admin/token-usage' },
 ]
 
 function AdminSection({ collapsed, pathname, onNavClick, t }) {
@@ -274,6 +275,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     { href: '/admin/branches', icon: GitBranch, label: t('branches') || 'Branches' },
     { href: '/admin/tenants', icon: Users, label: t('tenants') || 'Tenants' },
     { href: '/admin/logs', icon: ScrollText, label: t('auditLogs') || 'Audit Logs' },
+    { href: '/admin/token-usage', icon: BarChart3, label: t('tokenUsage') || 'Token Usage' },
   ]
 
   const renderNav = (isMobile = false) => {

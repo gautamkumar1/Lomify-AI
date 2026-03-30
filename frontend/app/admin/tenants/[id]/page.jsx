@@ -11,6 +11,8 @@ import {
   useUpdateTenantMutation,
   useUpdateUserMutation,
 } from '@/lib/ApiSlice'
+import { PageWrapper } from '@/components/ui/page-wrapper'
+import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
 
 export default function TenantDetailPage() {
   const { t } = useTranslation()
@@ -39,7 +41,9 @@ export default function TenantDetailPage() {
   const [seatLimit, setSeatLimit] = useState(10)
   const [isActive, setIsActive] = useState(true)
   const [inviteEmail, setInviteEmail] = useState('')
-  const [message, setMessage] = useState('')
+  const [inviteSuccess, setInviteSuccess] = useState('')
+  const [inviteError, setInviteError] = useState('')
+  const [tenantMessage, setTenantMessage] = useState('')
   const [error, setError] = useState('')
 
   const seedEditValues = () => {
@@ -54,7 +58,7 @@ export default function TenantDetailPage() {
   const onSaveTenant = async () => {
     if (!tenant) return
     setError('')
-    setMessage('')
+    setTenantMessage('')
     try {
       await updateTenant({
         id: tenant.id,
@@ -65,7 +69,7 @@ export default function TenantDetailPage() {
         is_active: isActive,
       }).unwrap()
       setEditMode(false)
-      setMessage(t('tenantUpdated') || 'Tenant updated')
+      setTenantMessage(t('tenantUpdated') || 'Tenant updated')
     } catch (err) {
       setError(err?.data?.detail || t('failedToUpdateTenant') || 'Failed to update tenant')
     }
@@ -87,60 +91,81 @@ export default function TenantDetailPage() {
 
   const onInvite = async () => {
     if (!tenant) return
+    const email = inviteEmail.trim()
+    setInviteError('')
     setError('')
-    setMessage('')
     try {
-      const res = await inviteUser({ tenant_id: tenant.id, email: inviteEmail.trim() }).unwrap()
-      setMessage(res?.message || t('invitationSent') || 'Invitation sent')
+      await inviteUser({ tenant_id: tenant.id, email }).unwrap()
+      setInviteSuccess(t('invitationSentTo', { email }))
       setInviteEmail('')
     } catch (err) {
-      setError(err?.data?.detail || t('failedToSendInvite') || 'Failed to send invite')
+      setInviteSuccess('')
+      const detail = err?.data?.detail
+      const detailStr =
+        typeof detail === 'string'
+          ? detail
+          : Array.isArray(detail)
+            ? detail.map((d) => (typeof d === 'string' ? d : d?.msg || JSON.stringify(d))).join(' ')
+            : t('failedToSendInvite') || 'Failed to send invite'
+      setInviteError(detailStr)
     }
   }
 
   if (!tenant) {
-    return <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10 text-sm text-gray-500 dark:text-zinc-400">{t('tenantNotFound') || 'Tenant not found'}</div>
+    return (
+      <PageWrapper className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+        <PageScrollLayout header={<div className="mb-2" />}>
+          <p className="text-sm text-gray-500 dark:text-zinc-400">{t('tenantNotFound') || 'Tenant not found'}</p>
+        </PageScrollLayout>
+      </PageWrapper>
+    )
   }
 
   const seatLimitReached = activeUsers >= tenant.seat_limit
 
   return (
-    <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 md:py-10">
-      <div className="mb-7 flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-semibold text-gray-900 dark:text-zinc-100">{tenant.name}</h1>
-          <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">{t('tenantDetails') || 'Tenant Details'}</p>
-        </div>
-        {!editMode ? (
-          <button
-            onClick={() => {
-              seedEditValues()
-              setEditMode(true)
-            }}
-            className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
-          >
-            {t('edit') || 'Edit'}
-          </button>
-        ) : (
-          <div className="flex gap-2">
-            <button
-              onClick={onSaveTenant}
-              disabled={isUpdatingTenant}
-              className="px-3.5 py-2 rounded-lg text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50"
-            >
-              {t('save') || 'Save'}
-            </button>
-            <button
-              onClick={() => setEditMode(false)}
-              className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
-            >
-              {t('cancel') || 'Cancel'}
-            </button>
+    <PageWrapper className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+      <PageScrollLayout
+        header={(
+          <div className="mb-7 flex items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl md:text-2xl font-semibold text-gray-900 dark:text-zinc-100">{tenant.name}</h1>
+              <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">{t('tenantDetails') || 'Tenant Details'}</p>
+            </div>
+            {!editMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  seedEditValues()
+                  setEditMode(true)
+                }}
+                className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
+              >
+                {t('edit') || 'Edit'}
+              </button>
+            ) : (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={onSaveTenant}
+                  disabled={isUpdatingTenant}
+                  className="px-3.5 py-2 rounded-lg text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50"
+                >
+                  {t('save') || 'Save'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditMode(false)}
+                  className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
+                >
+                  {t('cancel') || 'Cancel'}
+                </button>
+              </div>
+            )}
           </div>
         )}
-      </div>
-
-      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl p-5 mb-4">
+      >
+        <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl p-5 mb-4">
         {!editMode ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <p className="text-gray-900 dark:text-zinc-100"><span className="text-gray-500 dark:text-zinc-400">{t('name') || 'Name'}:</span> {tenant.name}</p>
@@ -167,6 +192,9 @@ export default function TenantDetailPage() {
             </label>
           </div>
         )}
+        {tenantMessage ? (
+          <p className="text-sm text-emerald-600 dark:text-emerald-400 mt-3">{tenantMessage}</p>
+        ) : null}
       </div>
 
       <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl p-5 mb-4">
@@ -175,19 +203,40 @@ export default function TenantDetailPage() {
           <input
             type="email"
             value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
+            onChange={(e) => {
+              setInviteEmail(e.target.value)
+              setInviteSuccess('')
+              setInviteError('')
+            }}
             placeholder={t('email_address') || 'email@example.com'}
             className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-transparent text-gray-900 dark:text-zinc-100 placeholder-gray-400 dark:placeholder-zinc-500"
           />
           <button
+            type="button"
             onClick={onInvite}
             disabled={isInviting || seatLimitReached || !inviteEmail.trim()}
-            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50"
+            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50 shrink-0"
           >
-            {t('sendInvite') || 'Send Invite'}
+            {isInviting ? (t('sendingInvite') || 'Sending…') : (t('sendInvite') || 'Send Invite')}
           </button>
         </div>
-        {seatLimitReached && <p className="text-xs text-amber-500 mt-2">{t('seatLimitReached') || 'Seat limit reached'}</p>}
+        {seatLimitReached && <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">{t('seatLimitReached') || 'Seat limit reached'}</p>}
+        {inviteSuccess ? (
+          <div
+            className="mt-3 rounded-lg border border-emerald-200/90 bg-emerald-50/90 px-3 py-2.5 dark:border-emerald-800/60 dark:bg-emerald-950/35"
+            role="status"
+          >
+            <p className="text-sm font-medium text-emerald-900 dark:text-emerald-100">{inviteSuccess}</p>
+          </div>
+        ) : null}
+        {inviteError ? (
+          <div
+            className="mt-3 rounded-lg border border-red-200/90 bg-red-50/90 px-3 py-2.5 dark:border-red-900/50 dark:bg-red-950/35"
+            role="alert"
+          >
+            <p className="text-sm text-red-800 dark:text-red-200">{inviteError}</p>
+          </div>
+        ) : null}
       </div>
 
       <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl overflow-hidden">
@@ -215,6 +264,7 @@ export default function TenantDetailPage() {
                   <td className="px-5 py-3.5 text-gray-500 dark:text-zinc-400">{user.created_at ? new Date(user.created_at).toLocaleString() : '-'}</td>
                   <td className="px-5 py-3.5">
                     <button
+                      type="button"
                       onClick={() => onToggleUser(user)}
                       disabled={isUpdatingUser}
                       className={`px-2.5 py-1 rounded-md text-xs font-medium border border-gray-200 dark:border-zinc-700 bg-transparent transition-all duration-150 hover:bg-gray-100 dark:hover:bg-zinc-800 active:scale-95 ${
@@ -231,8 +281,10 @@ export default function TenantDetailPage() {
         </div>
       </div>
 
-      {message && <p className="text-sm text-emerald-500 mt-3">{message}</p>}
-      {error && <p className="text-sm text-red-500 mt-2">{error}</p>}
-    </div>
+      {error ? (
+        <p className="text-sm text-red-600 dark:text-red-400 mt-3">{error}</p>
+      ) : null}
+      </PageScrollLayout>
+    </PageWrapper>
   )
 }

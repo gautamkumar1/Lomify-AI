@@ -8,11 +8,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentSuperuser
 from app.core.config import get_settings
+from app.core.cost import calculate_cost
 from app.core.dependencies import get_db
 from app.core.email import send_email
 from app.domain.branches.service import BranchService
@@ -21,6 +22,7 @@ from app.domain.users.service import UserService
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.branch_model import BranchModel
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
+from app.infrastructure.database.models.message_model import MessageModel
 from app.infrastructure.database.models.tenant_model import TenantModel
 from app.infrastructure.database.models.user_model import UserModel
 from app.api.v1.documents import DocumentItem, DocumentsListResponse
@@ -101,6 +103,35 @@ class DashboardStatsResponse(BaseModel):
     branches_inactive: int
     users_by_month: list[UserCountByMonth]
     users_per_branch: list[UsersPerBranchItem]
+
+
+class TenantUsageItem(BaseModel):
+    tenant_id: str
+    tenant_name: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float
+    message_count: int
+
+
+class DailyUsageItem(BaseModel):
+    date: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float
+
+
+class UsageStatsResponse(BaseModel):
+    period_days: int
+    total_messages: int
+    total_prompt_tokens: int
+    total_completion_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float
+    by_tenant: list[TenantUsageItem]
+    daily: list[DailyUsageItem]
 
 
 class BranchDetailResponse(BaseModel):
@@ -376,6 +407,115 @@ async def list_audit_logs(
             )
             for r in rows
         ]
+    )
+
+
+@router.get("/usage-stats", response_model=UsageStatsResponse)
+async def get_usage_stats(
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+    days: int = Query(default=30, ge=1, le=365, description="Rolling window in days"),
+) -> UsageStatsResponse:
+    """Aggregate assistant message token usage and estimated cost (superuser only)."""
+    cutoff = _utcnow() - timedelta(days=days)
+    usage_filters = and_(
+        MessageModel.role == "assistant",
+        MessageModel.created_at >= cutoff,
+        MessageModel.prompt_tokens.isnot(None),
+    )
+
+    overall_row = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(MessageModel.prompt_tokens), 0),
+                func.coalesce(func.sum(MessageModel.completion_tokens), 0),
+                func.coalesce(func.sum(MessageModel.total_tokens), 0),
+                func.count(MessageModel.id),
+            ).where(usage_filters)
+        )
+    ).one()
+
+    total_prompt = int(overall_row[0] or 0)
+    total_completion = int(overall_row[1] or 0)
+    total_tok = int(overall_row[2] or 0)
+    total_messages = int(overall_row[3] or 0)
+    overall_cost = calculate_cost(total_prompt, total_completion)
+
+    tenant_rows = (
+        await session.execute(
+            select(
+                MessageModel.tenant_id,
+                TenantModel.name,
+                func.coalesce(func.sum(MessageModel.prompt_tokens), 0),
+                func.coalesce(func.sum(MessageModel.completion_tokens), 0),
+                func.coalesce(func.sum(MessageModel.total_tokens), 0),
+                func.count(MessageModel.id),
+            )
+            .join(TenantModel, TenantModel.id == MessageModel.tenant_id)
+            .where(usage_filters)
+            .group_by(MessageModel.tenant_id, TenantModel.name)
+        )
+    ).all()
+
+    by_tenant: list[TenantUsageItem] = []
+    for tr in tenant_rows:
+        tid, tname, p, c, tt, mc = tr
+        p_i, c_i, tt_i, mc_i = int(p or 0), int(c or 0), int(tt or 0), int(mc or 0)
+        cost = calculate_cost(p_i, c_i)
+        by_tenant.append(
+            TenantUsageItem(
+                tenant_id=str(tid),
+                tenant_name=tname or "",
+                prompt_tokens=p_i,
+                completion_tokens=c_i,
+                total_tokens=tt_i,
+                estimated_cost_usd=cost,
+                message_count=mc_i,
+            )
+        )
+    by_tenant.sort(key=lambda x: x.estimated_cost_usd, reverse=True)
+
+    day_expr = func.date(MessageModel.created_at)
+    daily_rows = (
+        await session.execute(
+            select(
+                day_expr,
+                func.coalesce(func.sum(MessageModel.prompt_tokens), 0),
+                func.coalesce(func.sum(MessageModel.completion_tokens), 0),
+                func.coalesce(func.sum(MessageModel.total_tokens), 0),
+            )
+            .where(usage_filters)
+            .group_by(day_expr)
+            .order_by(day_expr.asc())
+        )
+    ).all()
+
+    daily: list[DailyUsageItem] = []
+    for dr in daily_rows:
+        d, p, c, tt = dr
+        p_i, c_i, tt_i = int(p or 0), int(c or 0), int(tt or 0)
+        if d is None:
+            continue
+        date_str = d.isoformat() if hasattr(d, "isoformat") else str(d)
+        daily.append(
+            DailyUsageItem(
+                date=date_str,
+                prompt_tokens=p_i,
+                completion_tokens=c_i,
+                total_tokens=tt_i,
+                estimated_cost_usd=calculate_cost(p_i, c_i),
+            )
+        )
+
+    return UsageStatsResponse(
+        period_days=days,
+        total_messages=total_messages,
+        total_prompt_tokens=total_prompt,
+        total_completion_tokens=total_completion,
+        total_tokens=total_tok,
+        estimated_cost_usd=overall_cost,
+        by_tenant=by_tenant,
+        daily=daily,
     )
 
 

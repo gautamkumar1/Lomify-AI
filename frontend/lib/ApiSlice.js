@@ -105,7 +105,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
 
-  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments", "DashboardStats"],
+  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments", "DashboardStats", "UsageStats", "MyUsage"],
 
   endpoints: (builder) => ({
     // ─── AUTH ─────────────────────────
@@ -177,6 +177,13 @@ export const apiSlice = createApi({
         method: "POST",
         body,
       }),
+    }),
+
+    // ─── USAGE (customer) ─────────────────────────
+
+    getMyUsage: builder.query({
+      query: () => "/usage/my-usage",
+      providesTags: [{ type: "MyUsage", id: "ME" }],
     }),
 
     // ─── ADMIN ─────────────────────────
@@ -317,6 +324,14 @@ export const apiSlice = createApi({
       providesTags: [{ type: "AuditLogs", id: "LIST" }],
     }),
 
+    getUsageStats: builder.query({
+      query: (days = 30) => ({
+        url: "/admin/usage-stats",
+        params: { days },
+      }),
+      providesTags: [{ type: "UsageStats", id: "STATS" }],
+    }),
+
     // ─── BRANCH DOCUMENTS (Admin) ─────────────────────────
     getBranchDocuments: builder.query({
       query: (branchId) => `/admin/branches/${branchId}/documents`,
@@ -434,6 +449,7 @@ export const {
   usePostSetPasswordMutation,
   usePostForgotPasswordMutation,
   usePostResetPasswordMutation,
+  useGetMyUsageQuery,
   useGetDashboardStatsQuery,
   useGetBranchDetailQuery,
   useGetBranchesQuery,
@@ -446,6 +462,7 @@ export const {
   useUpdateUserMutation,
   useInviteUserMutation,
   useGetAuditLogsQuery,
+  useGetUsageStatsQuery,
   useGetBranchDocumentsQuery,
   useUploadBranchDocumentMutation,
   useDeleteBranchDocumentMutation,

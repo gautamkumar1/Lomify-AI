@@ -191,6 +191,18 @@ class Settings(BaseSettings):
         description="Monthly token budget per tenant (prompt + completion); 0 = no limit",
     )
 
+    # LLM cost estimates (USD per 1k tokens) — admin usage reporting; env-overridable
+    prompt_cost_per_1k_tokens: float = Field(
+        default=0.00049,
+        ge=0,
+        description="PROMPT_COST_PER_1K_TOKENS — gpt-4.1-mini Regional Sweden Central input",
+    )
+    completion_cost_per_1k_tokens: float = Field(
+        default=0.00194,
+        ge=0,
+        description="COMPLETION_COST_PER_1K_TOKENS — gpt-4.1-mini Regional Sweden Central output",
+    )
+
     # Audit: retention (compliance)
     audit_retention_days: int = Field(
         default=365,

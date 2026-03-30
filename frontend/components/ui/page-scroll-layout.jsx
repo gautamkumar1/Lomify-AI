@@ -12,9 +12,13 @@ export function PageScrollLayout({
   scrollClassName = 'px-4 md:px-8 pb-7 md:pb-10',
 }) {
   return (
-    <div className={`flex flex-col h-full min-h-0 ${containerClassName}`}>
+    <div
+      className={`flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden ${containerClassName}`}
+    >
       <div className={`shrink-0 ${headerClassName}`}>{header}</div>
-      <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden min-w-0 ${scrollClassName}`}>
+      <div
+        className={`min-h-0 min-w-0 flex-1 overflow-auto ${scrollClassName}`}
+      >
         {children}
       </div>
     </div>

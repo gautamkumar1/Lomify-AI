@@ -81,7 +81,7 @@ async def upload_document(
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, File(..., description="Document file to ingest")],
     current_user: CurrentUser,
-    scope: Annotated[str, Form()] = "tenant",
+    scope: Annotated[str, Form()] = "private",
     session: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
     """Upload a document to Azure Blob; Azure AI Search indexer will chunk and embed. Returns document id and status INDEXING."""
@@ -99,7 +99,7 @@ async def upload_document(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "empty_file", "message": "Uploaded file is empty"},
         )
-    scope = (scope or "tenant").strip().lower()
+    scope = (scope or "private").strip().lower()
     if scope not in {"private", "tenant"}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

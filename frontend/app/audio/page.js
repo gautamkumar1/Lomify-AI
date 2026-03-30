@@ -23,7 +23,7 @@ function normalizeAudio(doc) {
     id:          doc.id,
     name:        doc.filename,
     userId:      doc.user_id,
-    scope:       doc.scope || 'tenant',
+    scope:       doc.scope || 'private',
     status:      doc.status,
     chunks:      null,
     contentType: doc.content_type,
