@@ -320,7 +320,7 @@ async def _run_transcription(
             )
             await service.ingest_document(
                 file_content=transcript_text.encode("utf-8"),
-                filename=filename + ".txt",
+                filename=filename,
                 content_type="text/plain",
                 tenant_id=tenant_id,
                 user_id=user_id,

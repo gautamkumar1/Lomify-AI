@@ -28,6 +28,8 @@ const EnglishTranslation = {
    default: "Default",
     newChat: 'New Chat',
     chatHistory: 'Chat History',
+    recentChats: 'Recent chats',
+    seeAllChats: 'See all',
     documents: 'Documents',
     audio: 'Audio',
     memory: 'Memory',

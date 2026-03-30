@@ -28,6 +28,8 @@ const SwedenTranslation = {
   default: "Standard",
   newChat: "Ny chatt",
   chatHistory: "Chatthistorik",
+  recentChats: "Senaste chattar",
+  seeAllChats: "Visa alla",
   documents: "Dokument",
   audio: "Ljud",
   memory: "Minne",

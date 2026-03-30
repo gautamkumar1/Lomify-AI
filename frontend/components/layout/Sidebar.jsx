@@ -6,34 +6,32 @@ import { useChat } from '@/lib/ChatContext'
 import {
   Brain, ChartColumn, FileText, MessageSquare,
   SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
-  ChevronDown, Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music, BarChart3,
+  Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music, BarChart3,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LomexAILogo } from '@/Icons/Icons'
 import Cookies from 'js-cookie'
-import { useState } from 'react'
-import { useLogoutUserMutation, useGetMeQuery } from '@/lib/ApiSlice'
+import { useMemo } from 'react'
+import { useLogoutUserMutation, useGetMeQuery, useGetChatHistoryQuery } from '@/lib/ApiSlice'
 import { motion, AnimatePresence } from 'framer-motion'
 
 function Tooltip({ label }) {
+  // CSS-only visibility — do not use motion opacity here: framer-motion's `animate`
+  // would override Tailwind and keep labels visible when the sidebar is collapsed.
   return (
-    <motion.span
-      initial={{ opacity: 0, x: -4 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -4 }}
-      transition={{ duration: 0.14 }}
+    <span
       className="
         pointer-events-none absolute left-full ml-3 z-50
         px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap
         bg-zinc-900 dark:bg-zinc-100 text-zinc-100 dark:text-zinc-900
         shadow-xl shadow-black/20
-        opacity-0 group-hover:opacity-100
+        opacity-0 invisible group-hover:opacity-100 group-hover:visible
         translate-x-1 group-hover:translate-x-0
         transition-all duration-200
       "
     >
       {label}
-    </motion.span>
+    </span>
   )
 }
 
@@ -52,14 +50,13 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
       onClick={handleClick}
       className={`
         group relative flex items-center gap-3
-        px-3 py-2 rounded-xl
+        ${collapsed ? 'justify-center px-2' : 'px-3'} py-2 rounded-xl
         text-[13.5px] font-medium select-none
         transition-all duration-200
         ${active
           ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
           : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
         }
-        ${collapsed ? 'justify-center px-2' : ''}
       `}
     >
       {active && (
@@ -81,153 +78,23 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
   )
 }
 
-const ADMIN_SUB_ITEMS = [
-  { labelKey: 'dashboard', icon: LayoutDashboard, href: '/admin' },
-  { labelKey: 'branches',  icon: GitBranch,       href: '/admin/branches' },
-  { labelKey: 'tenants',   icon: Users,           href: '/admin/tenants' },
-  { labelKey: 'auditLogs', icon: ScrollText,      href: '/admin/logs' },
-  { labelKey: 'tokenUsage', icon: BarChart3,      href: '/admin/token-usage' },
-]
+/** Sidebar list: show up to this many recent conversations (10–20 range). */
+const RECENT_CHATS_SIDEBAR_LIMIT = 18
 
-function AdminSection({ collapsed, pathname, onNavClick, t }) {
-  const isAnyAdminActive = pathname.startsWith('/admin')
-  const [open, setOpen] = useState(isAnyAdminActive)
-
-  if (collapsed) {
-    return (
-      <>
-        <button
-          onClick={() => setOpen(prev => !prev)}
-          className={`
-            group relative flex items-center justify-center w-full
-            px-2 py-2 rounded-xl
-            text-[13.5px] font-medium select-none
-            transition-all duration-200
-            ${isAnyAdminActive
-              ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
-              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
-            }
-          `}
-        >
-          <Shield className="w-[17px] h-[17px] shrink-0" strokeWidth={isAnyAdminActive ? 2.2 : 1.7} />
-          <Tooltip label={t('admin')} />
-        </button>
-
-        <AnimatePresence>
-          {open && ADMIN_SUB_ITEMS.map((item, i) => {
-            const Icon = item.icon
-            const isActive = pathname === item.href
-            return (
-              <motion.div
-                key={item.href}
-                initial={{ opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                transition={{ duration: 0.15, delay: i * 0.04 }}
-              >
-                <Link
-                  href={item.href}
-                  onClick={onNavClick}
-                  className={`
-                    group relative flex items-center justify-center w-full
-                    px-2 py-2 rounded-xl
-                    text-[13.5px] font-medium select-none
-                    transition-all duration-200
-                    ${isActive
-                      ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
-                    }
-                  `}
-                >
-                  <Icon className="w-[17px] h-[17px] shrink-0" strokeWidth={isActive ? 2.2 : 1.7} />
-                  <Tooltip label={t(item.labelKey)} />
-                </Link>
-              </motion.div>
-            )
-          })}
-        </AnimatePresence>
-      </>
-    )
-  }
-
-  return (
-    <>
-      <button
-        onClick={() => setOpen(prev => !prev)}
-        className={`
-          group relative flex items-center gap-3 w-full
-          px-3 py-2 rounded-xl
-          text-[13.5px] font-medium select-none
-          transition-all duration-200
-          ${isAnyAdminActive
-            ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
-            : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
-          }
-        `}
-      >
-        <Shield
-          className="w-[17px] h-[17px] shrink-0"
-          strokeWidth={isAnyAdminActive ? 2.2 : 1.7}
-        />
-        <span className="flex-1 text-left truncate">{t('admin')}</span>
-        <motion.div
-          animate={{ rotate: open ? 180 : 0 }}
-          transition={{ duration: 0.2 }}
-        >
-          <ChevronDown className="w-3.5 h-3.5 shrink-0 text-zinc-400" strokeWidth={2} />
-        </motion.div>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="overflow-hidden"
-          >
-            <div className="flex flex-col gap-0.5 pl-3 pt-0.5">
-              {ADMIN_SUB_ITEMS.map(item => {
-                const Icon = item.icon
-                const isActive = pathname === item.href
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={onNavClick}
-                    className={`
-                      group relative flex items-center gap-3
-                      px-3 py-2 rounded-xl
-                      text-[13.5px] font-medium select-none
-                      transition-all duration-200
-                      ${isActive
-                        ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
-                        : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
-                      }
-                    `}
-                  >
-                    <Icon
-                      className="w-[17px] h-[17px] shrink-0"
-                      strokeWidth={isActive ? 2.2 : 1.7}
-                    />
-                    <span className="truncate">{t(item.labelKey)}</span>
-                  </Link>
-                )
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
-  )
+function normalizeChatHistorySidebar(data) {
+  if (!data?.conversations) return []
+  return data.conversations.map((c) => ({
+    id: String(c.conversation_id),
+    title: (c.title && String(c.title).trim()) ? c.title : (c.last_message_preview?.slice(0, 48) || '…'),
+    preview: c.last_message_preview || '',
+  }))
 }
 
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }) {
   const pathname = usePathname()
   const router = useRouter()
   const { t } = useTranslation()
-  const { startNewChat } = useChat()
+  const { startNewChat, openChat, activeChatId } = useChat()
   const [logoutUser] = useLogoutUserMutation()
   const accessToken = Cookies.get('access_token')
   const { data: user } = useGetMeQuery(undefined, { skip: !accessToken })
@@ -236,6 +103,16 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   const isOnAdminPage = pathname.startsWith('/admin')
   const isAdmin = user?.is_superuser === true || user?.admin === true
 
+  const { data: chatHistoryData, isLoading: chatHistoryLoading } = useGetChatHistoryQuery(undefined, {
+    skip: !accessToken || isOnAdminPage,
+    refetchOnFocus: true,
+  })
+
+  const recentChats = useMemo(() => {
+    const rows = normalizeChatHistorySidebar(chatHistoryData)
+    return rows.slice(0, RECENT_CHATS_SIDEBAR_LIMIT)
+  }, [chatHistoryData])
+
   const handleNewChat = () => {
     startNewChat()
     onMobileClose?.()
@@ -243,6 +120,12 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   }
 
   const handleNavClick = () => onMobileClose?.()
+
+  const handleOpenRecentChat = (conversationId) => {
+    openChat(conversationId)
+    onMobileClose?.()
+    if (!isOnChatPage) router.push('/chat')
+  }
 
   const handleLogout = async () => {
     try {
@@ -281,7 +164,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
   const renderNav = (isMobile = false) => {
     const isCollapsed = collapsed && !isMobile
     return (
-      <div className="flex flex-col h-full">
+      <div className="flex flex-col h-full min-w-0">
 
         {/* Header */}
         <div className={`
@@ -329,7 +212,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
         </div>
 
         {/* Nav */}
-        <nav className="flex flex-col gap-0.5 px-2 py-1 flex-1 overflow-y-auto">
+        <nav className="flex flex-col gap-0.5 px-2 py-1 flex-1 min-h-0 overflow-hidden">
           {isOnAdminPage ? (
             adminNavItems.map((item) => (
               <NavItem
@@ -357,18 +240,64 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                 />
               ))}
 
-              {isAdmin && (
-                <div className="mx-1 my-1.5 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+              {!isCollapsed && (
+                <div className="mt-2 pt-2 mx-1 border-t border-zinc-200/60 dark:border-zinc-800/60">
+                  <div className="flex items-center justify-between gap-2 px-2 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-600 truncate">
+                      {t('recentChats')}
+                    </span>
+                    <Link
+                      href="/chat/history"
+                      onClick={handleNavClick}
+                      className="shrink-0 text-[10px] font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+                    >
+                      {t('seeAllChats')}
+                    </Link>
+                  </div>
+                  {chatHistoryLoading && recentChats.length === 0 ? (
+                    <p className="px-2 py-2 text-[11px] text-zinc-500 dark:text-zinc-500">
+                      …
+                    </p>
+                  ) : recentChats.length === 0 ? (
+                    <p className="px-2 pb-2 text-[11px] text-zinc-500 dark:text-zinc-500 leading-snug">
+                      {t('noConversations')}
+                    </p>
+                  ) : (
+                    <ul className="max-h-[min(42vh,300px)] overflow-y-auto space-y-0.5 pr-0.5">
+                      {recentChats.map((c) => {
+                        const isActive = isOnChatPage && activeChatId === c.id
+                        const label = typeof c.title === 'string' ? c.title : String(c.title ?? '')
+                        return (
+                          <li key={c.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRecentChat(c.id)}
+                              title={label}
+                              className={`
+                                w-full text-left px-2.5 py-1.5 rounded-lg transition-colors duration-150
+                                ${isActive
+                                  ? 'bg-orange-500/15 dark:bg-orange-500/20 text-zinc-900 dark:text-zinc-100'
+                                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/80'
+                                }
+                              `}
+                            >
+                              <span className="block text-[12px] font-medium leading-snug truncate">
+                                {label || '…'}
+                              </span>
+                              {c.preview ? (
+                                <span className="block text-[10px] text-zinc-500 dark:text-zinc-500 truncate mt-0.5">
+                                  {c.preview}
+                                </span>
+                              ) : null}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
               )}
 
-              {isAdmin && (
-                <AdminSection
-                  collapsed={isCollapsed}
-                  pathname={pathname}
-                  onNavClick={handleNavClick}
-                  t={t}
-                />
-              )}
             </>
           )}
         </nav>
@@ -382,13 +311,12 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                 onClick={() => router.push('/chat')}
                 className={`
                   group relative flex items-center
-                  px-3 py-2 rounded-xl w-full
+                  ${isCollapsed ? 'justify-center px-2' : 'px-3 gap-2.5'} py-2 rounded-xl w-full
                   text-[13px] font-medium
                   text-zinc-500 dark:text-zinc-400
                   hover:text-zinc-900 dark:hover:text-zinc-100
                   hover:bg-zinc-100 dark:hover:bg-zinc-800/80
                   transition-all duration-200
-                  ${isCollapsed ? 'justify-center px-2' : 'gap-2.5'}
                 `}
                 title={t('backToApp') || 'Back to App'}
               >
@@ -397,17 +325,38 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                 {isCollapsed && <Tooltip label={t('backToApp') || 'Back to App'} />}
               </button>
             )}
+            {isAdmin && !isOnAdminPage && (
+              <button
+                onClick={() => {
+                  onMobileClose?.()
+                  router.push('/admin')
+                }}
+                className={`
+                  group relative flex items-center
+                  ${isCollapsed ? 'justify-center px-2' : 'px-3 gap-2.5'} py-2 rounded-xl w-full
+                  text-[13px] font-medium
+                  text-zinc-500 dark:text-zinc-400
+                  hover:text-zinc-900 dark:hover:text-zinc-100
+                  hover:bg-zinc-100 dark:hover:bg-zinc-800/80
+                  transition-all duration-200
+                `}
+                title={t('admin') || 'Admin'}
+              >
+                <Shield className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+                {!isCollapsed && <span>{t('admin') || 'Admin'}</span>}
+                {isCollapsed && <Tooltip label={t('admin') || 'Admin'} />}
+              </button>
+            )}
             <button
               onClick={handleLogout}
               className={`
                 group relative flex items-center
-                px-3 py-2 rounded-xl w-full
+                ${isCollapsed ? 'justify-center px-2' : 'px-3 gap-2.5'} py-2 rounded-xl w-full
                 text-[13px] font-medium
                 text-zinc-500 dark:text-zinc-400
                 hover:text-red-600 dark:hover:text-red-400
                 hover:bg-red-50 dark:hover:bg-red-500/10
                 transition-all duration-200
-                ${isCollapsed ? 'justify-center px-2' : 'gap-2.5'}
               `}
               title={t('logout') || 'Logout'}
             >
@@ -431,7 +380,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
           border-r border-zinc-200/60 dark:border-zinc-800/50
           shrink-0
           transition-[width] duration-200 ease-in-out
-          ${collapsed ? 'w-[56px]' : 'w-[220px]'}
+          ${collapsed ? 'w-[56px]' : 'w-[280px]'}
         `}
       >
         {renderNav(false)}
