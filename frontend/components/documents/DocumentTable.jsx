@@ -228,9 +228,10 @@ function Pagination({ page, total, pageSize, onChange }) {
   )
 }
 
-export default function DocumentTable({ documents, onDelete, onUpload }) {
+export default function DocumentTable({ documents, onDelete, onUpload, onView }) {
   const { t } = useTranslation()
   const deletionEnabled = typeof onDelete === 'function'
+  const viewingEnabled = typeof onView === 'function'
 
   const [sortCol,      setSortCol]      = useState('uploaded')
   const [sortDir,      setSortDir]      = useState('desc')
@@ -509,18 +510,31 @@ export default function DocumentTable({ documents, onDelete, onUpload }) {
                           {doc.uploaded}
                         </td>
 
-                        {/* Delete — opens modal */}
+                        {/* Actions */}
                         <td className="py-3.5 text-right">
-                          {deletionEnabled ? (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(doc)}
-                              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-all"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
-                            </button>
-                          ) : null}
+                          <div className="flex items-center justify-end gap-1.5">
+                            {viewingEnabled && doc.contentType === 'application/pdf' && doc.status === 'READY' ? (
+                              <button
+                                type="button"
+                                onClick={() => onView?.(doc)}
+                                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-orange-400 hover:bg-orange-500/10 transition-all"
+                                title="View"
+                              >
+                                <FileText className="w-3.5 h-3.5" strokeWidth={1.8} />
+                              </button>
+                            ) : null}
+
+                            {deletionEnabled ? (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(doc)}
+                                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                                title="Delete"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
+                              </button>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     )

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
+import PdfViewerModal from '@/components/documents/PdfViewerModal'
 import UploadModal from '@/components/ui/upload-modal'
 import { useUploadDocumentMutation, useGetDocumentsQuery, useDeleteDocumentMutation } from '@/lib/ApiSlice'
 import { Upload, Search } from 'lucide-react'
@@ -39,6 +40,7 @@ export default function DocumentsPage() {
   const [localDocs,   setLocalDocs]   = useState([])
   const [modalOpen,   setModalOpen]   = useState(false)
   const [uploading,   setUploading]   = useState(false)
+  const [viewingDoc,  setViewingDoc]  = useState(null)
 
   const [uploadDocument] = useUploadDocumentMutation()
   const [deleteDocument] = useDeleteDocumentMutation()
@@ -82,6 +84,10 @@ export default function DocumentsPage() {
     ...localDocs.filter((d) => !serverIds.has(d.id)),
     ...serverDocs,
   ]
+
+  const handleView = (doc) => {
+    setViewingDoc({ id: doc.id, filename: doc.name })
+  }
 
   const searchedDocs           = allDocs.filter((d) => d.name.toLowerCase().includes(search.toLowerCase()))
   const tenantDocuments        = searchedDocs.filter((d) => d.scope === 'tenant')
@@ -242,6 +248,7 @@ export default function DocumentsPage() {
                     documents={tenantAndPrivateDocs}
                     onDelete={handleDelete}
                     onUpload={() => setModalOpen(true)}
+                    onView={handleView}
                   />
                 </div>
               )}
@@ -256,19 +263,29 @@ export default function DocumentsPage() {
                       {t('branchLevelDocumentsHint') || 'Uploaded by admins for this branch.'}
                     </p>
                   </div>
-                  <DocumentTable documents={branchDocuments} />
+                  <DocumentTable documents={branchDocuments} onView={handleView} />
                 </div>
               )}
 
               {scopeFilter === 'tenant' && (
                 <div className="bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/60 rounded-xl p-4 md:p-5 shadow-sm">
-                  <DocumentTable documents={tenantDocuments} onDelete={handleDelete} onUpload={() => setModalOpen(true)} />
+                  <DocumentTable
+                    documents={tenantDocuments}
+                    onDelete={handleDelete}
+                    onUpload={() => setModalOpen(true)}
+                    onView={handleView}
+                  />
                 </div>
               )}
 
               {scopeFilter === 'private' && (
                 <div className="bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/60 rounded-xl p-4 md:p-5 shadow-sm">
-                  <DocumentTable documents={privateDocuments} onDelete={handleDelete} onUpload={() => setModalOpen(true)} />
+                  <DocumentTable
+                    documents={privateDocuments}
+                    onDelete={handleDelete}
+                    onUpload={() => setModalOpen(true)}
+                    onView={handleView}
+                  />
                 </div>
               )}
 
@@ -282,7 +299,7 @@ export default function DocumentsPage() {
                       {t('branchLevelDocumentsHint') || 'Uploaded by admins for this branch.'}
                     </p>
                   </div>
-                  <DocumentTable documents={branchDocuments} />
+                  <DocumentTable documents={branchDocuments} onView={handleView} />
                 </div>
               )}
             </motion.div>
@@ -299,6 +316,13 @@ export default function DocumentsPage() {
         title="Upload documents"
         subtitle="Drag & drop or click to select files to upload"
         accept=".pdf,.docx,.md,.txt,.yaml,.png,.jpg,.jpeg,.jfif"
+      />
+
+      <PdfViewerModal
+        documentId={viewingDoc?.id}
+        filename={viewingDoc?.filename}
+        isOpen={!!viewingDoc}
+        onClose={() => setViewingDoc(null)}
       />
     </AppShell>
   )

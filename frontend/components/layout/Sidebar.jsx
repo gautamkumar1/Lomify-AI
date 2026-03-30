@@ -266,7 +266,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     { href: '/chat/history', icon: MessageSquare, label: t('chatHistory') },
     { href: '/documents', icon: FileText, label: t('documents') },
     { href: '/audio', icon: Music, label: t('audio') },
-    { href: '/memory', icon: Brain, label: t('memory') },
+    // { href: '/memory', icon: Brain, label: t('memory') },
     { href: '/usage', icon: ChartColumn, label: t('usage') },
     { href: '/settings', icon: Settings, label: t('settings') },
   ]

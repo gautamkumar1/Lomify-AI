@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import io
 import logging
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, conint
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +16,7 @@ from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
 from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
 from app.infrastructure.blob_storage import delete_document as blob_delete_document
+from app.infrastructure.blob_storage import download_document
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
@@ -401,4 +404,77 @@ async def search_documents(
             )
         )
     return DocumentSearchResponse(results=results)
+
+
+@router.get(
+    "/{document_id}/view",
+)
+async def view_document(
+    document_id: UUID,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """View a PDF document inline (no blob URL exposure)."""
+    await set_request_tenant_id(session, current_user.tenant_id)
+
+    result = await session.execute(
+        select(DocumentModel).where(
+            DocumentModel.id == document_id,
+        )
+    )
+    doc = result.scalars().first()
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_not_found", "message": "Document not found"},
+        )
+
+    allowed = False
+    if doc.scope == "private":
+        allowed = doc.user_id == current_user.id
+    elif doc.scope == "tenant":
+        allowed = doc.tenant_id == current_user.tenant_id
+    elif doc.scope == "branch":
+        tenant_branch_id = await session.execute(
+            select(TenantModel.branch_id).where(TenantModel.id == current_user.tenant_id)
+        )
+        tenant_branch_id = tenant_branch_id.scalar_one_or_none()
+        allowed = doc.branch_id == tenant_branch_id
+
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "document_view_forbidden", "message": "Document cannot be viewed"},
+        )
+
+    if doc.status != DocumentStatus.READY.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "document_still_processing", "message": "Document is still processing"},
+        )
+
+    if doc.blob_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_file_not_found", "message": "Document file not found"},
+        )
+
+    if doc.content_type != "application/pdf":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "document_not_pdf", "message": "Only PDF documents can be viewed inline"},
+        )
+
+    pdf_bytes = download_document(doc.blob_path)
+    pdf_file = io.BytesIO(pdf_bytes)
+
+    return StreamingResponse(
+        pdf_file,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{doc.filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 

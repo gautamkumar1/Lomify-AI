@@ -11,6 +11,11 @@ const apiRoot = (process.env.NEXT_PUBLIC_API_URL || "")
 // - NEXT_PUBLIC_API_URL=https://host/api/v1 (legacy)
 const baseUrl = apiRoot.endsWith("/api/v1") ? apiRoot : `${apiRoot}/api/v1`;
 
+export const API_BASE_URL = baseUrl;
+
+export const getDocumentViewUrl = (documentId) =>
+  `${API_BASE_URL}/documents/${documentId}/view`;
+
 const baseQuery = fetchBaseQuery({
   baseUrl,
   prepareHeaders: (headers) => {

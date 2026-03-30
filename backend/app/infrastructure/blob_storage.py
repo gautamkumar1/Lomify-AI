@@ -116,3 +116,13 @@ def download_audio(blob_path: str) -> bytes:
     container = client.get_container_client(container_name)
     blob = container.get_blob_client(blob_path)
     return blob.download_blob().readall()
+
+
+def download_document(blob_path: str) -> bytes:
+    """Download document blob by path and return raw bytes."""
+    settings = get_settings()
+    container_name = settings.azure_storage_container_documents
+    client = _get_client()
+    container = client.get_container_client(container_name)
+    blob = container.get_blob_client(blob_path)
+    return blob.download_blob().readall()
