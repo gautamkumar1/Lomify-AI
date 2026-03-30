@@ -351,6 +351,7 @@ export function ChatProvider({ children }) {
                 })
                 setActiveChatId(realId)
                 pushRecentId(realId)
+                dispatch(apiSlice.util.invalidateTags(["ChatHistory"]))
                 streamControllers.current[realId] = streamControllers.current[tempId]
                 delete streamControllers.current[tempId]
                 currentConvId = realId
@@ -364,6 +365,9 @@ export function ChatProvider({ children }) {
         }
         batcher.flush()
         patchSession(currentConvId, { isStreaming: false })
+        if (isUUID(currentConvId)) {
+          dispatch(apiSlice.util.invalidateTags(["ChatHistory"]))
+        }
       } catch (err) {
         if (err.name === 'AbortError') {
           patchSession(currentConvId || tempId, { isStreaming: false })
@@ -440,6 +444,9 @@ export function ChatProvider({ children }) {
       }
       batcher.flush()
       patchSession(conversationId, { isStreaming: false })
+      if (isUUID(conversationId)) {
+        dispatch(apiSlice.util.invalidateTags(["ChatHistory"]))
+      }
     } catch (err) {
       if (err.name === 'AbortError') {
         patchSession(conversationId, { isStreaming: false })

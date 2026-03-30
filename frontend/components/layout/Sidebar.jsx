@@ -241,7 +241,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
               ))}
 
               {!isCollapsed && (
-                <div className="mt-2 pt-2 mx-1 border-t border-zinc-200/60 dark:border-zinc-800/60">
+                <div className="mt-2 pt-2 mx-1 border-t border-zinc-800 dark:border-zinc-800/60">
                   <div className="flex items-center justify-between gap-2 px-2 mb-1">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-600 truncate">
                       {t('recentChats')}
@@ -304,7 +304,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
 
         {/* Footer */}
         <div>
-          <div className="mx-3 mb-1 border-t border-zinc-200/60 dark:border-zinc-800/60" />
+          <div className="mx-3 mb-1 border-t border-zinc-800 dark:border-zinc-800/60" />
           <div className={`px-2 py-3 space-y-0.5 ${isCollapsed ? 'flex flex-col items-center' : ''}`}>
             {isOnAdminPage && (
               <button
@@ -376,8 +376,8 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
       <aside
         className={`
           hidden md:flex flex-col h-screen overflow-hidden
-          bg-[#F7F7F5] dark:bg-[#18181C]
-          border-r border-zinc-200/60 dark:border-zinc-800/50
+          bg-[#fffff] dark:bg-[#18181C]
+          border-r border-zinc-800 dark:border-zinc-800/50
           shrink-0
           transition-[width] duration-200 ease-in-out
           ${collapsed ? 'w-[56px]' : 'w-[280px]'}

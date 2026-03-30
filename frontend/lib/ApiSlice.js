@@ -110,7 +110,7 @@ export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
 
-  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments", "DashboardStats", "UsageStats", "MyUsage"],
+  tagTypes: ["Auth", "Items", "Users", "Documents", "Audio", "Branches", "Tenants", "AdminUsers", "AuditLogs", "BranchDocuments", "DashboardStats", "UsageStats", "MyUsage", "ChatHistory"],
 
   endpoints: (builder) => ({
     // ─── AUTH ─────────────────────────
@@ -393,7 +393,8 @@ export const apiSlice = createApi({
 }),
     
     getChatHistory: builder.query({
-     query: () => '/chat/history',
+      query: () => "/chat/history",
+      providesTags: ["ChatHistory"],
     }),
     
 uploadDocument: builder.mutation({
