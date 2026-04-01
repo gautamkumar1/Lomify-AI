@@ -435,6 +435,12 @@ getAudio: builder.query({
   providesTags: ['Audio'],
 }),
 
+// Poll audio document status
+getAudioStatus: builder.query({
+  query: (documentId) => `/audio/${documentId}/transcript`,
+  providesTags: (result, error, id) => [{ type: 'Audio', id }],
+}),
+
 deleteAudio: builder.mutation({
   query: (documentId) => ({
     url: `/audio/${documentId}`,
@@ -481,5 +487,6 @@ export const {
   useDeleteDocumentMutation,
   useUploadAudioMutation,
   useGetAudioQuery,
+  useGetAudioStatusQuery,
   useDeleteAudioMutation,
 } = apiSlice;

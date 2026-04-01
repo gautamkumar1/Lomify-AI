@@ -108,7 +108,7 @@ export default function BranchDocumentsPanel({ branchId, disabled = false }) {
             inline-flex items-center gap-2 shrink-0 px-4 py-2 rounded-xl text-[13px] font-semibold shadow-sm transition-all
             ${disabled
               ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed border border-zinc-200 dark:border-zinc-700'
-              : 'bg-zinc-900 dark:bg-orange-600 text-white dark:text-white hover:bg-zinc-800 dark:hover:bg-orange-500 border border-transparent'
+              : 'bg-orange-500 text-white hover:bg-orange-600 border border-transparent'
             }
           `}
         >

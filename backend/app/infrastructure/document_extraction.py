@@ -20,10 +20,12 @@ AUDIO_CONTENT_TYPES = frozenset(
         "audio/wave",
         "video/mp4",
         "audio/mp4",
+        "audio/webm",
+        "audio/x-m4a",
     }
 )
 
-AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".mp4"})
+AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".mp4", ".webm", ".m4a"})
 
 
 class UnsupportedContentTypeError(Exception):

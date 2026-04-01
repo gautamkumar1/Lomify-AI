@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { DocumentIcon } from '@/Icons/Icons'
 import {
   Trash2, ChevronsUpDown, ChevronUp, ChevronDown,
-  CheckSquare, Square, FileText, Upload, X,
+  FileText, Upload,
   ChevronLeft, ChevronRight, AlertTriangle, Lock, Users,
 } from 'lucide-react'
 
@@ -235,7 +235,6 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
 
   const [sortCol,      setSortCol]      = useState('uploaded')
   const [sortDir,      setSortDir]      = useState('desc')
-  const [selected,     setSelected]     = useState(new Set())
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [page,         setPage]         = useState(1)
   const [deleteTarget, setDeleteTarget] = useState(null)
@@ -280,37 +279,10 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
     return c
   }, [documents])
 
-  const pageIds      = paginated.map(d => d.id)
-  const allSelected  = pageIds.length > 0 && pageIds.every(id => selected.has(id))
-  const someSelected = pageIds.some(id => selected.has(id)) && !allSelected
-
-  const toggleAll = () => {
-    setSelected(prev => {
-      const next = new Set(prev)
-      if (allSelected) pageIds.forEach(id => next.delete(id))
-      else             pageIds.forEach(id => next.add(id))
-      return next
-    })
-  }
-  const toggleRow = (id) => {
-    setSelected(prev => {
-      const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
-      return next
-    })
-  }
-
   const handleDeleteConfirm = async () => {
     setIsDeleting(true)
     try {
-      if (Array.isArray(deleteTarget)) {
-        // bulk
-        await Promise.all(deleteTarget.map(id => onDelete?.(id)))
-        setSelected(new Set())
-      } else {
-        // single
-        await onDelete?.(deleteTarget.id)
-      }
+      await onDelete?.(deleteTarget.id)
     } finally {
       setIsDeleting(false)
       setDeleteTarget(null)
@@ -357,31 +329,6 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
   return (
     <>
       <div>
-        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-          {deletionEnabled && selected.size > 0 && (
-            <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-white/4 border border-white/8">
-              <span className="text-[12px] text-zinc-400 font-medium">
-                {selected.size} selected
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelected(new Set())}
-                className="p-1 text-zinc-600 hover:text-zinc-400 transition-colors"
-              >
-                <X className="w-3 h-3" strokeWidth={2.5} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeleteTarget([...selected])}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-[12px] font-semibold transition-colors"
-              >
-                <Trash2 className="w-3 h-3" strokeWidth={2} />
-                Delete {selected.size}
-              </button>
-            </div>
-          )}
-        </div>
-
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/4 border border-white/6 flex items-center justify-center">
@@ -404,18 +351,6 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
                 {/* ── Header ── */}
                 <thead>
                   <tr className="border-b border-white/5">
-                    <th className="pb-3 pr-3 w-8">
-                      {deletionEnabled ? (
-                        <button type="button" onClick={toggleAll} className="text-zinc-600 hover:text-zinc-300 transition-colors">
-                          {allSelected
-                            ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
-                            : someSelected
-                              ? <CheckSquare className="w-3.5 h-3.5 opacity-40" strokeWidth={2} />
-                              : <Square className="w-3.5 h-3.5" strokeWidth={2} />
-                          }
-                        </button>
-                      ) : null}
-                    </th>
                     {COLS.map(({ key, label, sortable }) => (
                       <th
                         key={key}
@@ -441,30 +376,14 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
                 {/* ── Body ── */}
                 <tbody className="divide-y divide-white/[0.04]">
                   {paginated.map((doc) => {
-                    const isSelected = selected.has(doc.id)
+                    const AUDIO_TYPES = ['audio/mpeg', 'audio/wav', 'video/mp4', 'audio/webm', 'audio/mp4', 'audio/x-m4a']
+                    const isAudio = AUDIO_TYPES.includes(doc.contentType)
+                    const isPdf   = doc.contentType === 'application/pdf'
                     return (
                       <tr
                         key={doc.id}
-                        className={`group transition-colors duration-100 ${
-                          isSelected ? 'bg-white/[0.035]' : 'hover:bg-white/[0.025]'
-                        }`}
+                        className="group transition-colors duration-100 hover:bg-white/[0.025]"
                       >
-                        {/* Checkbox */}
-                        <td className="py-3.5 pr-3">
-                          {deletionEnabled ? (
-                            <button
-                              type="button"
-                              onClick={() => toggleRow(doc.id)}
-                              className="text-zinc-700 hover:text-zinc-300 transition-colors"
-                            >
-                              {isSelected
-                                ? <CheckSquare className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2} />
-                                : <Square className="w-3.5 h-3.5" strokeWidth={2} />
-                              }
-                            </button>
-                          ) : null}
-                        </td>
-
                         {/* Name */}
                         <td className="py-3.5 pr-5">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -513,12 +432,12 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
                         {/* Actions */}
                         <td className="py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {viewingEnabled && doc.contentType === 'application/pdf' && doc.status === 'READY' ? (
+                            {viewingEnabled && (isPdf || isAudio) && doc.status === 'READY' ? (
                               <button
                                 type="button"
                                 onClick={() => onView?.(doc)}
                                 className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-orange-400 hover:bg-orange-500/10 transition-all"
-                                title="View"
+                                title={isAudio ? 'View transcript' : 'View'}
                               >
                                 <FileText className="w-3.5 h-3.5" strokeWidth={1.8} />
                               </button>

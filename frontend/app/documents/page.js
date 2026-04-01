@@ -179,9 +179,9 @@ export default function DocumentsPage() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                   className="
-                    flex items-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900
+                    flex items-center gap-2 bg-orange-500 dark:bg-orange-500 text-white
                     text-[13px] font-semibold px-4 py-2 rounded-xl
-                    hover:bg-zinc-700 dark:hover:bg-zinc-100
+                    hover:bg-orange-600 dark:hover:bg-orange-600
                     transition-colors duration-150 shadow-sm shrink-0
                   "
                 >
@@ -222,7 +222,7 @@ export default function DocumentsPage() {
                       whileTap={{ scale: 0.97 }}
                       className={`px-3 py-1.5 rounded-lg border text-[12px] font-semibold transition-all duration-150 ${
                         isActive
-                          ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-sm'
+                          ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
                           : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50 hover:text-zinc-800 dark:bg-white/[0.03] dark:text-zinc-400 dark:border-zinc-700/70 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200'
                       }`}
                     >

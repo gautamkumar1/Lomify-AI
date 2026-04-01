@@ -60,7 +60,15 @@ const suggestionItem = {
 }
 
 export default function ChatPage() {
-  const { activeSession, sendMessage, stopGeneration } = useChat()
+  const {
+    activeSession,
+    sendMessage,
+    stopGeneration,
+    isRecording,
+    isTranscribing,
+    startRecording,
+    stopRecording,
+  } = useChat()
   const { t } = useTranslation()
   const bottomRef = useRef(null)
   const messages = activeSession?.messages || []
@@ -118,7 +126,7 @@ export default function ChatPage() {
               transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col flex-1 items-center justify-center px-4"
             >
-              <div className="w-full max-w-[660px] flex flex-col items-center">
+              <div className="w-full max-w-3xl flex flex-col items-center">
                 {/* Logo */}
                 <motion.div
                   initial={{ scale: 0.8, opacity: 0 }}
@@ -150,6 +158,10 @@ export default function ChatPage() {
                     onSend={sendMessage}
                     onStop={stopGeneration}
                     isStreaming={isStreaming}
+                    isRecording={isRecording}
+                    isTranscribing={isTranscribing}
+                    onStartRecording={startRecording}
+                    onStopRecording={stopRecording}
                   />
                 </motion.div>
 
@@ -197,7 +209,7 @@ export default function ChatPage() {
               className="flex flex-col flex-1 overflow-hidden"
             >
               <div className="flex-1 overflow-y-auto">
-                <div className="max-w-[660px] w-full mx-auto px-4 md:px-6 py-8 space-y-6">
+                <div className="max-w-3xl w-full mx-auto px-4 md:px-6 py-8 space-y-6">
                   {activeSession?.title && (
                     <p className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest mb-2">
                       {activeSession.title}
@@ -220,16 +232,15 @@ export default function ChatPage() {
                         className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                       >
                         {msg.role === 'user' ? (
-                          <div className="
-                            max-w-[80%] px-4 py-2.5 rounded-[18px]
-                            bg-zinc-100 dark:bg-zinc-800
-                            text-[14.5px] text-zinc-800 dark:text-zinc-100
-                            leading-relaxed whitespace-pre-wrap
-                          ">
-                            {msg.content}
+                          <div className="w-full flex justify-end">
+                            <MemoizedChatMessage
+                              message={msg}
+                              isStreaming={false}
+                              isAwaitingFirstToken={false}
+                            />
                           </div>
                         ) : (
-                          <div className="w-full text-[14.5px] leading-[1.75] text-zinc-800 dark:text-zinc-100">
+                          <div className="w-full text-[16px] font-medium leading-[1.75] text-zinc-800 dark:text-zinc-100">
                             {isAwaitingFirstToken ? (
                               <ThinkingDots />
                             ) : (
@@ -251,11 +262,15 @@ export default function ChatPage() {
 
               {/* Input pinned at bottom */}
               <div className="shrink-0 w-full px-4 pb-5 pt-3 bg-gradient-to-t from-white dark:from-[#1C1C22] via-white/90 dark:via-[#1C1C22]/90 to-transparent">
-                <div className="max-w-[660px] mx-auto">
+                <div className="max-w-3xl mx-auto">
                   <ChatInput
                     onSend={sendMessage}
                     onStop={stopGeneration}
                     isStreaming={isStreaming}
+                    isRecording={isRecording}
+                    isTranscribing={isTranscribing}
+                    onStartRecording={startRecording}
+                    onStopRecording={stopRecording}
                   />
                 </div>
               </div>

@@ -5,16 +5,13 @@ import { useTranslation } from 'react-i18next'
 import { motion } from 'framer-motion'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
-import UploadModal from '@/components/ui/upload-modal'
-import { useUploadAudioMutation, useGetAudioQuery, useDeleteAudioMutation } from '@/lib/ApiSlice'
-import { Upload, Search } from 'lucide-react'
-import { showError, showSuccess, errorFromAPI } from '@/lib/toast'
-import { getToastMessage } from '@/lib/toastMessages'
-import i18n from '@/lib/i18n'
+import { useGetAudioQuery, useDeleteAudioMutation } from '@/lib/ApiSlice'
+import { Search } from 'lucide-react'
+import { errorFromAPI } from '@/lib/toast'
 import { LumaSpin } from '@/components/ui/luma-spin'
 import { PageWrapper, itemVariants } from '@/components/ui/page-wrapper'
 import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
-import { fireCelebration } from '@/lib/confetti'
+import AudioTranscriptModal from '@/components/audio/AudioTranscriptModal'
 
 const POLL_INTERVAL_MS = 3000
 
@@ -36,10 +33,8 @@ export default function AudioPage() {
   const { t } = useTranslation()
   const [search,    setSearch]    = useState('')
   const [localAudio, setLocalAudio] = useState([])
-  const [modalOpen,  setModalOpen]  = useState(false)
-  const [uploading,  setUploading]  = useState(false)
+  const [viewingDoc, setViewingDoc] = useState(null)
 
-  const [uploadAudio] = useUploadAudioMutation()
   const [deleteAudio] = useDeleteAudioMutation()
 
   const [isTabVisible, setIsTabVisible] = useState(
@@ -86,48 +81,6 @@ export default function AudioPage() {
     d.name.toLowerCase().includes(search.toLowerCase())
   )
 
-  const handleUpload = async (files, scope) => {
-    const fileArr = Array.from(files)
-    if (!fileArr.length) return
-    setUploading(true)
-
-    const optimistic = fileArr.map((f, i) => ({
-      id:          `optimistic-${Date.now()}-${i}`,
-      name:        f.name,
-      userId:      null,
-      scope,
-      status:      'PENDING',
-      chunks:      null,
-      contentType: f.type,
-      fileSize:    f.size || 0,
-      uploaded:    new Date().toISOString().slice(0, 10),
-      _uploading:  true,
-    }))
-    setLocalAudio((prev) => [...optimistic, ...prev])
-
-    let successCount = 0
-    await Promise.all(fileArr.map(async (file, idx) => {
-      const tempId = optimistic[idx].id
-      try {
-        const formData = new FormData()
-        formData.append('file', file)
-        formData.append('scope', scope)
-        const result = await uploadAudio(formData)
-        if (result.error) throw new Error(result.error.data?.detail || 'Upload failed')
-        setLocalAudio((prev) => prev.filter((d) => d.id !== tempId))
-        showSuccess('UPLOAD_SUCCESS', `${file.name} ${getToastMessage('UPLOAD_SUCCESS', i18n.language)}`)
-        successCount++
-        refetch()
-      } catch (err) {
-        setLocalAudio((prev) => prev.filter((d) => d.id !== tempId))
-        showError('UPLOAD_FAILED', `${file.name}: ${err.message || getToastMessage('UPLOAD_FAILED', i18n.language)}`)
-      }
-    }))
-
-    setUploading(false)
-    if (successCount > 0) fireCelebration()
-  }
-
   const handleDelete = async (id) => {
     if (String(id).startsWith('optimistic-')) {
       setLocalAudio((prev) => prev.filter((d) => d.id !== id))
@@ -140,6 +93,10 @@ export default function AudioPage() {
     } catch {
       refetch()
     }
+  }
+
+  const handleView = (doc) => {
+    setViewingDoc(doc)
   }
 
   return (
@@ -157,21 +114,6 @@ export default function AudioPage() {
                     {t('audioSubtitle')}
                   </p>
                 </div>
-                <motion.button
-                  type="button"
-                  onClick={() => setModalOpen(true)}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="
-                    flex items-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900
-                    text-[13px] font-semibold px-4 py-2 rounded-xl
-                    hover:bg-zinc-700 dark:hover:bg-zinc-100
-                    transition-colors duration-150 shadow-sm shrink-0
-                  "
-                >
-                  <Upload className="w-3.5 h-3.5" strokeWidth={2.2} />
-                  Upload
-                </motion.button>
               </motion.div>
 
               <motion.div variants={itemVariants} className="relative mb-5">
@@ -208,23 +150,19 @@ export default function AudioPage() {
                 <DocumentTable
                   documents={filtered}
                   onDelete={handleDelete}
-                  onUpload={() => setModalOpen(true)}
+                  onUpload={undefined}
+                  onView={handleView}
                 />
               </div>
             </motion.div>
           )}
         </PageScrollLayout>
       </PageWrapper>
-
-      <UploadModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onUpload={handleUpload}
-        uploading={uploading}
-        type="audio"
-        title="Upload audio files"
-        subtitle="Drag & drop or click to select audio files"
-        accept=".mp3,.wav,.mp4"
+      <AudioTranscriptModal
+        documentId={viewingDoc?.id}
+        filename={viewingDoc?.name}
+        isOpen={!!viewingDoc}
+        onClose={() => setViewingDoc(null)}
       />
     </AppShell>
   )

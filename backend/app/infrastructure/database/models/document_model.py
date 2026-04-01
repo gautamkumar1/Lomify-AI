@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -57,6 +57,11 @@ class DocumentModel(Base):
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
     file_size: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
     scope: Mapped[str] = mapped_column(String(20), nullable=False, default="private", server_default="private")
+    transcript: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        default=None,
+    )
     branch_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("branches.id", ondelete="SET NULL"),

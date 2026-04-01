@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     node_env: str = Field(default="development", alias="NODE_ENV")
     app_debug: bool = Field(default=False, description="Debug mode (env: APP_DEBUG)")
     cors_origins: str = Field(
-        default="http://localhost:8229,http://127.0.0.1:8229,http://116.202.210.102:5003",
+        default="http://localhost:8229,http://127.0.0.1:8229,http://116.202.210.102:20155,http://localhost:20155,",
         description="Comma-separated CORS allowed origins (e.g. frontend URL when deployed)",
     )
 

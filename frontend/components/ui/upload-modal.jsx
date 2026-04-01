@@ -308,7 +308,7 @@ export default function UploadModal({
                   className={`
                     flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all
                     ${files.length && !uploading
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:bg-zinc-700 dark:hover:bg-zinc-100 shadow-sm'
+                      ? 'bg-orange-500 text-white hover:bg-orange-600 shadow-sm'
                       : 'bg-zinc-200 dark:bg-white/10 text-zinc-400 dark:text-zinc-600 cursor-not-allowed'
                     }
                   `}

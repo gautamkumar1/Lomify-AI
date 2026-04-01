@@ -183,6 +183,10 @@ export function ChatProvider({ children }) {
   const [activeChatId, setActiveChatId] = useState(() => ssGet(SS_ACTIVE))
 
   const streamControllers = useRef({})
+  const [isRecording,    setIsRecording]    = useState(false)
+  const [isTranscribing, setIsTranscribing] = useState(false)
+  const mediaRecorderRef = useRef(null)
+  const audioChunksRef   = useRef([])
 
   useEffect(() => {
     activeChatId ? ssSet(SS_ACTIVE, activeChatId) : ssRemove(SS_ACTIVE)
@@ -476,6 +480,103 @@ export function ChatProvider({ children }) {
     if (controller) controller.abort()
   }, [activeChatId])
 
+  function getAuthHeadersFormData() {
+    const token = Cookies.get('access_token')
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  }
+
+  const startRecording = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const preferredMime = MediaRecorder.isTypeSupported('audio/mp4')
+        ? 'audio/mp4'
+        : MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : ''
+      const mediaRecorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream)
+      mediaRecorderRef.current = mediaRecorder
+      audioChunksRef.current = []
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      mediaRecorder.start()
+      setIsRecording(true)
+    } catch (err) {
+      showError('MIC_ERROR', 'Microphone access denied or unavailable.')
+    }
+  }, [])
+
+  const stopRecording = useCallback((setInputValue) => {
+    const mediaRecorder = mediaRecorderRef.current
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') return
+
+    mediaRecorder.onstop = async () => {
+      // Stop all mic tracks
+      mediaRecorder.stream.getTracks().forEach((t) => t.stop())
+
+      const mimeType = mediaRecorderRef.current?.mimeType || 'audio/webm'
+      const ext = mimeType.includes('mp4') || mimeType.includes('m4a') ? '.m4a' : '.webm'
+      const audioBlob = new Blob(audioChunksRef.current, { type: mimeType })
+      const filename  = `recording-${Date.now()}${ext}`
+      const formData  = new FormData()
+      formData.append('file', audioBlob, filename)
+      formData.append('scope', 'private')
+
+      setIsRecording(false)
+      setIsTranscribing(true)
+
+      try {
+        // 1. Upload audio
+        const uploadRes = await fetch(`${API_BASE}/audio/upload`, {
+          method:  'POST',
+          headers: getAuthHeadersFormData(),
+          body:    formData,
+        })
+        if (!uploadRes.ok) throw new Error(`Upload failed (${uploadRes.status})`)
+        const { document_id } = await uploadRes.json()
+
+        // 2. Poll until READY (max 3 minutes, every 3 seconds)
+        const MAX_POLLS = 60
+        const POLL_MS = 3000
+        let transcript = null
+
+        for (let i = 0; i < MAX_POLLS; i++) {
+          await new Promise((r) => setTimeout(r, POLL_MS))
+          const pollRes = await fetch(`${API_BASE}/audio/${document_id}/transcript`, {
+            headers: { ...getAuthHeadersFormData(), 'Content-Type': 'application/json' },
+          })
+          if (pollRes.status === 200) {
+            const data = await pollRes.json()
+            transcript = data.transcript
+            break
+          }
+          if (pollRes.status !== 409) {
+            // Unexpected error — stop polling
+            throw new Error(`Unexpected status ${pollRes.status} while polling transcript`)
+          }
+          // 409 = still processing, continue polling
+        }
+
+        if (!transcript) throw new Error('Transcription timed out. Please try again.')
+
+        // 3. Place transcript into the chat input box
+        setInputValue(transcript)
+      } catch (err) {
+        showError('TRANSCRIPTION_FAILED', err.message || 'Recording failed. Please try again.')
+      } finally {
+        setIsTranscribing(false)
+        audioChunksRef.current = []
+        mediaRecorderRef.current = null
+      }
+    }
+
+    mediaRecorder.stop()
+  }, [])
+
   const startNewChat = useCallback(() => setActiveChatId(null), [])
 
   const deleteChat = useCallback((id) => {
@@ -501,6 +602,10 @@ export function ChatProvider({ children }) {
       sendMessage,
       stopGeneration,
       deleteChat,
+      isRecording,
+      isTranscribing,
+      startRecording,
+      stopRecording,
     }}>
       {children}
     </ChatContext.Provider>

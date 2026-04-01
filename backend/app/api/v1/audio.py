@@ -33,6 +33,8 @@ def _detect_content_type(filename: str, provided: str | None) -> str:
         ".mp3": "audio/mpeg",
         ".wav": "audio/wav",
         ".mp4": "video/mp4",
+        ".webm": "audio/webm",
+        ".m4a": "audio/mp4",
     }
     if provided and provided in AUDIO_CONTENT_TYPES:
         return provided
@@ -63,6 +65,13 @@ class AudioItem(BaseModel):
 
 class AudioListResponse(BaseModel):
     audio_files: list[AudioItem]
+
+
+class AudioTranscriptResponse(BaseModel):
+    document_id: UUID
+    filename: str
+    transcript: str
+    status: str
 
 
 @router.post("/upload", response_model=AudioUploadResponse)
@@ -205,6 +214,44 @@ async def list_audio_files(
     )
 
 
+@router.get("/{document_id}/transcript", response_model=AudioTranscriptResponse)
+async def get_audio_transcript(
+    document_id: UUID,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> AudioTranscriptResponse:
+    """Return the transcript text for a processed audio document."""
+    await set_request_tenant_id(session, current_user.tenant_id)
+
+    result = await session.execute(
+        select(DocumentModel).where(
+            DocumentModel.id == document_id,
+            DocumentModel.tenant_id == current_user.tenant_id,
+            DocumentModel.content_type.in_(AUDIO_CONTENT_TYPES),
+        )
+    )
+    doc = result.scalars().first()
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "audio_not_found", "message": "Audio file not found"},
+        )
+    if doc.status != "READY":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "not_ready", "message": f"Audio is still processing (status: {doc.status})"},
+        )
+
+    transcript = doc.transcript or ""
+
+    return AudioTranscriptResponse(
+        document_id=doc.id,
+        filename=doc.filename,
+        transcript=transcript,
+        status=doc.status,
+    )
+
+
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_audio_file(
     request: Request,
@@ -310,6 +357,8 @@ async def _run_transcription(
                 transcript_text = (
                     transcription if isinstance(transcription, str) else transcription.text
                 )
+                doc.transcript = transcript_text
+                await session.commit()
             finally:
                 os.unlink(tmp_path)
 

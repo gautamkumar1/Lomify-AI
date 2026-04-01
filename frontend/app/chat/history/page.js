@@ -78,43 +78,31 @@ function ChatCard({ session, isActive, onOpen, onDelete, onPin, compact, selecte
         rounded-xl border transition-all duration-150
         ${compact ? 'py-2.5' : 'py-3.5'}
         ${selected
-          ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-100 dark:bg-zinc-700/60 ring-1 ring-zinc-300 dark:ring-zinc-600'
+          ? 'border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/25 ring-1 ring-orange-200 dark:ring-orange-800/60'
           : isActive
-            ? 'border-zinc-300 dark:border-zinc-600 bg-zinc-900 dark:bg-zinc-800 shadow-md'
+            ? 'border-orange-300 dark:border-orange-800 bg-orange-500/10 dark:bg-orange-950/30 shadow-sm'
             : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-600 hover:shadow-sm'
         }
       `}
     >
-      {/* Bulk checkbox */}
-      {bulkMode && (
-        <div className="flex items-center mt-0.5 shrink-0">
-          {selected
-            ? <CheckSquare className="w-4 h-4 text-zinc-700 dark:text-zinc-300" strokeWidth={2} />
-            : <Square className="w-4 h-4 text-zinc-300 dark:text-zinc-600" strokeWidth={2} />
-          }
-        </div>
-      )}
-
       {/* Icon */}
-      {!bulkMode && (
-        <div className={`
-          w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors duration-150
-          ${isActive
-            ? 'bg-white/10'
-            : 'bg-zinc-100 dark:bg-zinc-700 group-hover:bg-zinc-200 dark:group-hover:bg-zinc-600'
-          }
-        `}>
+      <div className={`
+        w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors duration-150
+        ${isActive
+          ? 'bg-white/10'
+          : 'bg-zinc-100 dark:bg-zinc-700 group-hover:bg-zinc-200 dark:group-hover:bg-zinc-600'
+        }
+      `}>
           <MessageSquare
-            className={`w-[15px] h-[15px] ${isActive ? 'text-white' : 'text-zinc-400 dark:text-zinc-500'}`}
+            className={`w-[15px] h-[15px] ${isActive ? 'text-orange-600 dark:text-orange-400' : 'text-zinc-400 dark:text-zinc-500'}`}
             strokeWidth={1.8}
           />
-        </div>
-      )}
+      </div>
 
       {/* Body */}
       <div className="flex-1 min-w-0 pr-14">
         <div className="flex items-start justify-between gap-2">
-          <p className={`text-[13px] font-semibold truncate ${isActive ? 'text-white' : 'text-zinc-800 dark:text-zinc-200'}`}>
+          <p className={`text-[13px] font-semibold truncate ${isActive ? 'text-orange-700 dark:text-orange-300' : 'text-zinc-800 dark:text-zinc-200'}`}>
             {session.pinned && <Star className="inline w-3 h-3 text-amber-400 mr-1 -mt-0.5" fill="currentColor" />}
             {session.title}
           </p>
@@ -124,7 +112,7 @@ function ChatCard({ session, isActive, onOpen, onDelete, onPin, compact, selecte
         </div>
 
         {!compact && (
-          <p className={`text-[12px] line-clamp-2 mt-0.5 leading-relaxed ${isActive ? 'text-zinc-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
+          <p className={`text-[12px] line-clamp-2 mt-0.5 leading-relaxed ${isActive ? 'text-zinc-600 dark:text-zinc-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
             {session.preview.replace(/\*\*/g, '')}
           </p>
         )}
@@ -132,7 +120,7 @@ function ChatCard({ session, isActive, onOpen, onDelete, onPin, compact, selecte
         <div className="flex items-center gap-2 mt-1.5">
           <span className={`
             inline-flex items-center gap-1 text-[10.5px] font-medium px-1.5 py-0.5 rounded-md
-            ${isActive ? 'bg-white/10 text-zinc-300' : 'bg-zinc-100 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'}
+            ${isActive ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-zinc-100 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'}
           `}>
             <MessageSquare className="w-2.5 h-2.5" strokeWidth={2} />
             {session.msgCount} messages
@@ -192,7 +180,7 @@ function Dropdown({ value, options, onChange, label }) {
           flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium
           transition-all duration-150 whitespace-nowrap
           ${value !== options[0]
-            ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-900 dark:bg-zinc-700 text-white'
+            ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
             : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
           }
         `}
@@ -341,10 +329,10 @@ export default function ChatHistoryPage() {
             type="button"
             onClick={handleNew}
             className="
-              flex items-center gap-1.5 bg-zinc-900 dark:bg-zinc-700 text-white
+              flex items-center gap-1.5 bg-orange-500/70 dark:bg-orange-500/60 text-white
               text-[13px] font-medium px-3.5 py-2 rounded-lg
-              hover:bg-zinc-700 dark:hover:bg-zinc-600 active:scale-95
-              transition-all duration-150 shadow-sm shrink-0
+              hover:bg-orange-500 dark:hover:bg-orange-500/90 active:scale-95
+              transition-all duration-150 shadow-sm shrink-0 cursor-pointer
             "
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -389,7 +377,7 @@ export default function ChatHistoryPage() {
             className={`
               flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all relative
               ${showFilters || activeFilterCount > 0
-                ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-900 dark:bg-zinc-700 text-white'
+                ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
                 : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
               }
             `}
@@ -410,7 +398,7 @@ export default function ChatHistoryPage() {
             className={`
               flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all
               ${compact
-                ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-900 dark:bg-zinc-700 text-white'
+                ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
                 : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
               }
             `}
@@ -427,7 +415,7 @@ export default function ChatHistoryPage() {
             className={`
               flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all
               ${bulkMode
-                ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-900 dark:bg-zinc-700 text-white'
+                ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
                 : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
               }
             `}

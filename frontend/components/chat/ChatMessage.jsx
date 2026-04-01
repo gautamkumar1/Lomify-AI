@@ -187,7 +187,7 @@ export default function ChatMessage({
   message,
   isStreaming,
   isAwaitingFirstToken,
-  fontSize = '15px',
+  fontSize = '16px',
   fontFamily = 'inherit',
 }) {
   const { t }                                  = useTranslation()
@@ -217,10 +217,14 @@ useEffect(() => {
   // ── User bubble ─────────────────────────────
   if (message.role === 'user') {
     return (
-      <div className="flex justify-end mb-8 px-2 md:px-0">
-        <div className="flex flex-col items-end gap-1.5 max-w-[75%] md:max-w-[60%]">
+      <div className="flex justify-end mb-6 px-2 md:px-0 w-full min-w-0">
+        <div className="flex flex-col items-end gap-1.5 w-full max-w-[min(92%,42rem)] sm:max-w-[min(90%,44rem)]">
           <div
-            className="bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-2xl rounded-br-md px-4 py-3 leading-relaxed"
+            className="
+              bg-[#d37a24] text-white
+              font-medium rounded-tl-xl rounded-bl-xl rounded-br-xl rounded-tr-none
+              px-5 py-3.5 leading-relaxed shadow-sm whitespace-pre-wrap
+            "
             style={{ fontSize, fontFamily }}
           >
             {message.content}
@@ -237,7 +241,7 @@ useEffect(() => {
 
   return (
     <div className="mb-10 px-2 md:px-0 group">
-      <div className="pl-7">
+      <div className="pl-7 text-[16px] font-medium text-zinc-800 dark:text-zinc-100">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{

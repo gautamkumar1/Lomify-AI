@@ -121,6 +121,8 @@ async def _run_async(
                 transcript_text = (
                     transcription if isinstance(transcription, str) else transcription.text
                 )
+                doc.transcript = transcript_text
+                await session.commit()
             finally:
                 os.unlink(tmp_path)
 

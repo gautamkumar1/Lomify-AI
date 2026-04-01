@@ -4,7 +4,7 @@ services:
     container_name: lomex_ai_backend
     restart: unless-stopped
     ports:
-      - "5030:5000"
+      - "20151:5000"
     env_file:
       - .env-docker
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5000"]

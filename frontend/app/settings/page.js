@@ -5,10 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
 import AppShell from '@/components/layout/AppShell'
 import ApiKeyCard from '@/components/settings/ApiKeyCard'
-import Toggle from '@/components/ui/Toggle'
 import { mockApiKeys } from '@/lib/mockData'
 import {
-  User, Palette, Bell, ShieldCheck, KeyRound,
+  User, Palette, ShieldCheck, KeyRound,
   Moon, Sun, Mail, Building2, Calendar, GitBranch,
   BadgeCheck, Crown, Check, AlertTriangle, LogOut,
 } from 'lucide-react'
@@ -68,25 +67,13 @@ function InfoRow({ icon: Icon, label, value, mono = false }) {
   )
 }
 
-function ToggleRow({ label, description, enabled, onChange }) {
-  return (
-    <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-100/80 dark:border-zinc-800/50 last:border-0 gap-4">
-      <div>
-        <p className="text-[13px] font-medium text-zinc-800 dark:text-zinc-200">{label}</p>
-        {description && <p className="text-[11.5px] text-zinc-400 dark:text-zinc-500 mt-0.5">{description}</p>}
-      </div>
-      <Toggle enabled={enabled} onChange={onChange} />
-    </div>
-  )
-}
-
 /* ── tabs config ─────────────────────────────────────── */
 const TABS = [
-  { id: 'profile',       label: 'Profile',       icon: User       },
-  { id: 'appearance',    label: 'Appearance',     icon: Palette    },
-  { id: 'notifications', label: 'Notifications',  icon: Bell       },
-  { id: 'security',      label: 'Security',       icon: ShieldCheck},
-  { id: 'apikeys',       label: 'API Keys',       icon: KeyRound,  adminOnly: true },
+  { id: 'profile',       labelKey: 'settingsTabProfile', icon: User },
+  { id: 'appearance',    labelKey: 'settingsTabAppearance', icon: Palette },
+  // { id: 'notifications', labelKey: 'settingsTabNotifications', icon: Bell },
+  { id: 'security',      labelKey: 'settingsTabSecurity', icon: ShieldCheck },
+  { id: 'apikeys',       labelKey: 'settingsTabApiKeys', icon: KeyRound, adminOnly: true },
 ]
 
 const LANGUAGES = [
@@ -109,13 +96,6 @@ export default function SettingsPage() {
 
   const [activeTab, setActiveTab] = useState('profile')
   const [lang, setLang] = useState(i18n.language || 'en')
-  const [notifs, setNotifs] = useState({
-    usageAlerts:    true,
-    docUpdates:     true,
-    securityNotifs: true,
-  })
-  const toggleNotif = (key) => setNotifs(p => ({ ...p, [key]: !p[key] }))
-
   const handleLogout = async () => {
     try { await logoutUser().unwrap() } catch {}
     Cookies.remove('access_token')
@@ -131,8 +111,8 @@ export default function SettingsPage() {
   const visibleTabs = TABS.filter(tab => !tab.adminOnly || isAdmin)
 
   const userInitials = initials(user?.email, user?.full_name || user?.name)
-  const displayName  = user?.full_name || user?.name || user?.email?.split('@')[0] || 'User'
-  const roleBadge    = user?.is_superuser || user?.admin ? 'Admin' : 'Member'
+  const displayName  = user?.full_name || user?.name || user?.email?.split('@')[0] || t('settingsUserFallback')
+  const roleBadge    = user?.is_superuser || user?.admin ? t('settingsRoleAdmin') : t('settingsRoleMember')
 
   return (
     <AppShell>
@@ -145,7 +125,7 @@ export default function SettingsPage() {
                 {t('settingsTitle') || 'Settings'}
               </h1>
               <p className="text-[13px] text-zinc-400 dark:text-zinc-500 mt-0.5">
-                Manage your account, appearance and preferences
+                {t('settingsManageDescription')}
               </p>
             </motion.div>
 
@@ -168,7 +148,7 @@ export default function SettingsPage() {
                       }
                     `}
                   >
-                    {tab.label}
+                    {t(tab.labelKey)}
                   </button>
                 )
               })}
@@ -206,7 +186,7 @@ export default function SettingsPage() {
                       />
                     )}
                     <Icon className="w-4 h-4 shrink-0 relative z-10" strokeWidth={isActive ? 2 : 1.7} />
-                    <span className="relative z-10">{tab.label}</span>
+                    <span className="relative z-10">{t(tab.labelKey)}</span>
                   </button>
                 )
               })}
@@ -258,29 +238,29 @@ export default function SettingsPage() {
                     {/* Account details */}
                     <SectionCard>
                       <SectionHeader
-                        title="Account details"
-                        description="Your identity and membership information"
+                        title={t('settingsAccountDetailsTitle')}
+                        description={t('settingsAccountDetailsDescription')}
                       />
-                      <InfoRow icon={Mail}       label="Email"   value={user?.email} />
-                      <InfoRow icon={Building2}  label="Tenant"  value={user?.tenant_name ?? '—'} />
-                      <InfoRow icon={GitBranch}  label="Branch"  value={user?.branch_name ?? '—'} />
-                      <InfoRow icon={BadgeCheck} label="Role"    value={roleBadge} />
-                      <InfoRow icon={Calendar}   label="Member since" value={formatDate(user?.created_at)} />
+                      <InfoRow icon={Mail}       label={t('email_address')} value={user?.email} />
+                      <InfoRow icon={Building2}  label={t('tenant')} value={user?.tenant_name ?? '—'} />
+                      <InfoRow icon={GitBranch}  label={t('branch')} value={user?.branch_name ?? '—'} />
+                      <InfoRow icon={BadgeCheck} label={t('settingsRoleLabel')} value={roleBadge} />
+                      <InfoRow icon={Calendar}   label={t('settingsMemberSince')} value={formatDate(user?.created_at)} />
                     </SectionCard>
 
                     {/* Session / danger */}
                     <SectionCard>
                       <SectionHeader
-                        title="Session"
-                        description="Manage your current login session"
+                        title={t('settingsSessionTitle')}
+                        description={t('settingsSessionDescription')}
                       />
                       <div className="px-5 py-4 flex items-center justify-between gap-4">
                         <div>
                           <p className="text-[13px] font-medium text-zinc-800 dark:text-zinc-200">
-                            Sign out of LomexAI
+                            {t('settingsSignOutTitle')}
                           </p>
                           <p className="text-[11.5px] text-zinc-400 dark:text-zinc-500 mt-0.5">
-                            You will be redirected to the login page
+                            {t('settingsSignOutDescription')}
                           </p>
                         </div>
                         <button
@@ -296,7 +276,7 @@ export default function SettingsPage() {
                           "
                         >
                           <LogOut className="w-3.5 h-3.5" strokeWidth={2} />
-                          Sign out
+                          {t('settingsSignOutButton')}
                         </button>
                       </div>
                     </SectionCard>
@@ -315,14 +295,14 @@ export default function SettingsPage() {
                   >
                     <SectionCard>
                       <SectionHeader
-                        title="Theme"
-                        description="Choose how LomexAI looks on your device"
+                        title={t('settingsThemeTitle')}
+                        description={t('settingsThemeDescription')}
                       />
                       {/* Theme picker pills */}
                       <div className="px-5 py-4 flex gap-3">
                         {[
-                          { value: 'light', label: 'Light', Icon: Sun  },
-                          { value: 'dark',  label: 'Dark',  Icon: Moon },
+                          { value: 'light', label: t('settingsThemeLight'), Icon: Sun  },
+                          { value: 'dark',  label: t('settingsThemeDark'),  Icon: Moon },
                         ].map(({ value, label, Icon }) => {
                           const active = theme === value
                           return (
@@ -358,8 +338,8 @@ export default function SettingsPage() {
 
                     <SectionCard>
                       <SectionHeader
-                        title="Language"
-                        description="Choose your preferred display language"
+                        title={t('language')}
+                        description={t('settingsLanguageDescription')}
                       />
                       <div className="px-5 py-4 grid grid-cols-2 gap-2">
                         {LANGUAGES.map((l) => {
@@ -393,35 +373,7 @@ export default function SettingsPage() {
                   </motion.div>
                 )}
 
-                {/* ── Notifications ── */}
-                {activeTab === 'notifications' && (
-                  <motion.div
-                    key="notifications"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <SectionCard>
-                      <SectionHeader title="Notifications" />
-                      <ToggleRow
-                        label="Usage alerts"
-                        enabled={notifs.usageAlerts}
-                        onChange={() => toggleNotif('usageAlerts')}
-                      />
-                      <ToggleRow
-                        label="Document updates"
-                        enabled={notifs.docUpdates}
-                        onChange={() => toggleNotif('docUpdates')}
-                      />
-                      <ToggleRow
-                        label="Security notifications"
-                        enabled={notifs.securityNotifs}
-                        onChange={() => toggleNotif('securityNotifs')}
-                      />
-                    </SectionCard>
-                  </motion.div>
-                )}
+                {/* Notifications section disabled for now */}
 
                 {/* ── Security ── */}
                 {activeTab === 'security' && (
@@ -435,13 +387,13 @@ export default function SettingsPage() {
                   >
                     <SectionCard>
                       <SectionHeader
-                        title="Security & compliance"
-                        description="How your data is protected"
+                        title={t('securityCompliance')}
+                        description={t('settingsSecurityDescription')}
                       />
-                      <InfoRow icon={ShieldCheck} label="Data residency" value="Sweden (Azure Sweden Central)" />
-                      <InfoRow icon={ShieldCheck} label="Encryption" value="AES-256 at rest · TLS 1.3 in transit" />
-                      <InfoRow icon={BadgeCheck} label="GDPR" value="Compliant" />
-                      <InfoRow icon={AlertTriangle} label="Data for training" value="Not used for model training" />
+                      <InfoRow icon={ShieldCheck} label={t('dataResidency')} value={t('settingsDataResidencyValue')} />
+                      <InfoRow icon={ShieldCheck} label={t('encryption')} value={t('settingsEncryptionValue')} />
+                      <InfoRow icon={BadgeCheck} label="GDPR" value={t('compliant')} />
+                      <InfoRow icon={AlertTriangle} label={t('dataTraining')} value={t('neverUsed')} />
                     </SectionCard>
                   </motion.div>
                 )}
@@ -458,8 +410,8 @@ export default function SettingsPage() {
                   >
                     <SectionCard>
                       <SectionHeader
-                        title="API keys"
-                        description="Secret keys for programmatic access to the LomexAI API"
+                        title={t('settingsApiKeysTitle')}
+                        description={t('settingsApiKeysDescription')}
                       />
                       <div className="px-5 py-4 space-y-3">
                         <ApiKeyCard
@@ -478,7 +430,7 @@ export default function SettingsPage() {
                     <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-xl px-4 py-3 flex gap-3">
                       <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" strokeWidth={2} />
                       <p className="text-[12px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                        Keep your API keys secure. Never share them publicly or commit them to version control. Rotate keys immediately if compromised.
+                        {t('settingsApiKeysWarning')}
                       </p>
                     </div>
                   </motion.div>

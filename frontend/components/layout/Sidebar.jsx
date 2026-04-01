@@ -241,25 +241,25 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
               ))}
 
               {!isCollapsed && (
-                <div className="mt-2 pt-2 mx-1 border-t border-zinc-800 dark:border-zinc-800/60">
+                <div className="mt-auto pt-2 mx-1 border-t border-zinc-800 dark:border-zinc-800/60">
                   <div className="flex items-center justify-between gap-2 px-2 mb-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-600 truncate">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-600 truncate">
                       {t('recentChats')}
                     </span>
                     <Link
                       href="/chat/history"
                       onClick={handleNavClick}
-                      className="shrink-0 text-[10px] font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+                      className="shrink-0 text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:underline"
                     >
                       {t('seeAllChats')}
                     </Link>
                   </div>
                   {chatHistoryLoading && recentChats.length === 0 ? (
-                    <p className="px-2 py-2 text-[11px] text-zinc-500 dark:text-zinc-500">
+                    <p className="px-2 py-2 text-[12px] text-zinc-500 dark:text-zinc-500">
                       …
                     </p>
                   ) : recentChats.length === 0 ? (
-                    <p className="px-2 pb-2 text-[11px] text-zinc-500 dark:text-zinc-500 leading-snug">
+                    <p className="px-2 pb-2 text-[12px] text-zinc-500 dark:text-zinc-500 leading-snug">
                       {t('noConversations')}
                     </p>
                   ) : (
@@ -281,11 +281,11 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                                 }
                               `}
                             >
-                              <span className="block text-[12px] font-medium leading-snug truncate">
+                              <span className="block text-[13px] font-medium leading-snug truncate">
                                 {label || '…'}
                               </span>
                               {c.preview ? (
-                                <span className="block text-[10px] text-zinc-500 dark:text-zinc-500 truncate mt-0.5">
+                                <span className="block text-[11px] text-zinc-500 dark:text-zinc-500 truncate mt-0.5">
                                   {c.preview}
                                 </span>
                               ) : null}
