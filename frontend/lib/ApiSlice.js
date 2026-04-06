@@ -1,6 +1,7 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import Cookies from "js-cookie";
 import { getAuthCookieOptions, getRefreshCookieOptions } from "./cookieOptions";
+import { redirectToAuthUnlessOnSignIn } from "./authRedirect";
 
 const apiRoot = (process.env.NEXT_PUBLIC_API_URL || "")
   .trim()
@@ -30,12 +31,26 @@ const baseQuery = fetchBaseQuery({
     return headers;
   },
 });
+
 let isRefreshing = false;
 let refreshPromise = null;
+
+/** Wrong password / invalid credentials return 401 — must not refresh or full-redirect */
+function isExpected401FromAuthCredentialRequest(args) {
+  if (!args || typeof args !== "object") return false;
+  const method = String(args.method || "GET").toUpperCase();
+  if (method !== "POST") return false;
+  const url = args.url || "";
+  return url === "/auth/login" || url === "/auth/register";
+}
+
 const baseQueryWithReauth = async (args, api, extraOptions) => {
   let result = await baseQuery(args, api, extraOptions);
 
   if (result?.error?.status === 401) {
+    if (isExpected401FromAuthCredentialRequest(args)) {
+      return result;
+    }
     const refreshToken = Cookies.get("refresh_token");
 
     if (refreshToken) {
@@ -68,19 +83,11 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
               Cookies.set("refresh_token", refreshResult.data.refresh_token, getRefreshCookieOptions());
               return true; // Success
             } else {
-              Cookies.remove("access_token");
-              Cookies.remove("refresh_token");
-              if (typeof window !== "undefined") {
-                window.location.href = "/login";
-              }
+              redirectToAuthUnlessOnSignIn();
               throw new Error("Refresh failed");
             }
           } catch (error) {
-            Cookies.remove("access_token");
-            Cookies.remove("refresh_token");
-            if (typeof window !== "undefined") {
-              window.location.href = "/login";
-            }
+            redirectToAuthUnlessOnSignIn();
             throw error;
           } finally {
             isRefreshing = false;
@@ -96,10 +103,7 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
         }
       }
     } else {
-      Cookies.remove("access_token");
-      if (typeof window !== "undefined") {
-        window.location.href = "/login";
-      }
+      redirectToAuthUnlessOnSignIn();
     }
   }
 

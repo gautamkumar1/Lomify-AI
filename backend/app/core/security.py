@@ -51,7 +51,12 @@ def create_access_token(
     )
 
 
-def create_refresh_token(subject: str, tenant_id: str) -> str:
+def create_refresh_token(
+    subject: str,
+    tenant_id: str,
+    *,
+    extra_claims: dict[str, Any] | None = None,
+) -> str:
     """Create a long-lived refresh token (JWT)."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
@@ -65,6 +70,8 @@ def create_refresh_token(subject: str, tenant_id: str) -> str:
         "aud": settings.jwt_audience,
         "type": "refresh",
     }
+    if extra_claims:
+        payload.update(extra_claims)
     return jwt.encode(
         payload,
         settings.secret_key,

@@ -57,6 +57,15 @@ class UserService:
     async def update_password(self, user_id: UUID, tenant_id: UUID, password: str) -> None:
         hashed = hash_password(password)
         await self._repo.update_hashed_password(user_id, tenant_id, hashed)
+        await self._repo.clear_all_sessions(user_id, tenant_id)
+
+    async def set_device_session(
+        self, user_id: UUID, tenant_id: UUID, device_type: str, session_id: str
+    ) -> None:
+        await self._repo.set_device_session(user_id, tenant_id, device_type, session_id)
+
+    async def clear_device_session(self, user_id: UUID, tenant_id: UUID, device_type: str) -> None:
+        await self._repo.clear_device_session(user_id, tenant_id, device_type)
 
     async def set_active(self, user_id: UUID, tenant_id: UUID, is_active: bool) -> None:
         await self._repo.set_active(user_id=user_id, tenant_id=tenant_id, is_active=is_active)

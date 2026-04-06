@@ -283,6 +283,8 @@ const SwedenTranslation = {
     ticker_6: "Alltid på ·",
     auth_notice_account_created: "Konto skapat. Du kan nu logga in.",
     auth_notice_password_updated: "Lösenord uppdaterat. Du kan nu logga in.",
+    auth_notice_session_ended:
+      "Din session avslutades eftersom kontot loggade in någon annanstans. Logga in igen.",
     accept_invite_title: "Acceptera din inbjudan",
     accept_invite_subtitle: "Ange ett lösenord för att aktivera ditt konto.",
     accept_invite_submit: "Aktivera konto",

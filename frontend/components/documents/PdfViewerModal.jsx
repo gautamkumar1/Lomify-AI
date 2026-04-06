@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import Cookies from 'js-cookie'
 
 import { getDocumentViewUrl } from '@/lib/ApiSlice'
+import { redirectToAuthUnlessOnSignIn } from '@/lib/authRedirect'
 import { LumaSpin } from '@/components/ui/luma-spin'
 
 export default function PdfViewerModal({ documentId, filename, isOpen, onClose }) {
@@ -40,6 +41,11 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose }
           credentials: 'include',
           headers: authHeaders,
         })
+
+        if (res.status === 401) {
+          redirectToAuthUnlessOnSignIn({ notice: 'session_ended' })
+          return
+        }
 
         if (!res.ok) {
           let message = `Failed to load document (HTTP ${res.status})`

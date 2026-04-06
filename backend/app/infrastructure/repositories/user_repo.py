@@ -94,3 +94,54 @@ class UserRepository:
             )
             .values(is_active=is_active)
         )
+
+    async def set_device_session(
+        self,
+        user_id: UUID,
+        tenant_id: UUID,
+        device_type: str,
+        session_id: str,
+    ) -> None:
+        if device_type == "desktop":
+            values: dict = {"current_desktop_session_id": session_id}
+        elif device_type == "mobile":
+            values = {"current_mobile_session_id": session_id}
+        else:
+            raise ValueError("device_type must be desktop or mobile")
+        await self._session.execute(
+            update(UserModel)
+            .where(
+                UserModel.id == user_id,
+                UserModel.tenant_id == tenant_id,
+            )
+            .values(**values)
+        )
+
+    async def clear_device_session(self, user_id: UUID, tenant_id: UUID, device_type: str) -> None:
+        if device_type == "desktop":
+            values = {"current_desktop_session_id": None}
+        elif device_type == "mobile":
+            values = {"current_mobile_session_id": None}
+        else:
+            raise ValueError("device_type must be desktop or mobile")
+        await self._session.execute(
+            update(UserModel)
+            .where(
+                UserModel.id == user_id,
+                UserModel.tenant_id == tenant_id,
+            )
+            .values(**values)
+        )
+
+    async def clear_all_sessions(self, user_id: UUID, tenant_id: UUID) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(
+                UserModel.id == user_id,
+                UserModel.tenant_id == tenant_id,
+            )
+            .values(
+                current_desktop_session_id=None,
+                current_mobile_session_id=None,
+            )
+        )

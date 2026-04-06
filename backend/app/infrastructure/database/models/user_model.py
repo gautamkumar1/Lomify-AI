@@ -27,6 +27,9 @@ class UserModel(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
     is_superuser: Mapped[bool] = mapped_column(default=False, nullable=False)
     department_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    # One active JWT session per device class (license: desktop + mobile allowed together).
+    current_desktop_session_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    current_mobile_session_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     tenant = relationship("TenantModel", back_populates="users", lazy="selectin")
 

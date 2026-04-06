@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.dependencies import get_db
 from app.core.config import get_settings
 from app.core.security import decode_token
+from app.core.session_tokens import validate_access_session
 from app.domain.tenants.entities import Tenant
 from app.domain.tenants.service import TenantService
 from app.domain.users.entities import User
@@ -16,7 +17,7 @@ from app.shared.exceptions import UnauthorizedError
 
 
 
-def _get_token_from_request(request: Request) -> str | None:
+def get_access_token_from_request(request: Request) -> str | None:
     """Extract JWT from Authorization header or from cookie (shared auth landing → app)."""
     settings = get_settings()
     # 1. Bearer token (API clients)
@@ -32,7 +33,7 @@ async def get_current_user_required(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     """Require authenticated user; use on protected routes. Enforces tenant_id via user."""
-    token = _get_token_from_request(request)
+    token = get_access_token_from_request(request)
     if not token:
         raise UnauthorizedError(detail="Not authenticated")
     payload = decode_token(token)
@@ -54,6 +55,7 @@ async def get_current_user_required(
         raise UnauthorizedError(detail="User not found")
     if not user.is_active:
         raise UnauthorizedError(detail="User account is disabled")
+    validate_access_session(payload, user)
     return user
 
 
@@ -62,7 +64,7 @@ async def get_current_user_optional(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> User | None:
     """Optional auth: returns user if valid token present, else None."""
-    token = _get_token_from_request(request)
+    token = get_access_token_from_request(request)
     if not token:
         return None
     payload = decode_token(token)
@@ -81,6 +83,10 @@ async def get_current_user_optional(
     user_service = UserService(session)
     user = await user_service.get_by_id(user_id, tenant_id)
     if not user or not user.is_active:
+        return None
+    try:
+        validate_access_session(payload, user)
+    except UnauthorizedError:
         return None
     return user
 

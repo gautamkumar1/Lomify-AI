@@ -21,9 +21,18 @@ function AuthPageContent() {
       toast.success(t("auth_notice_account_created"));
     } else if (notice === "password_updated") {
       toast.success(t("auth_notice_password_updated"));
+    } else if (notice === "session_ended") {
+      // Stable id: dedupes React Strict Mode double-effect and repeat navigations
+      toast(t("auth_notice_session_ended"), {
+        id: "auth-notice-session-ended",
+        icon: "ℹ️",
+        duration: 5000,
+      });
     }
     router.replace("/auth", { scroll: false });
-  }, [notice, router, t]);
+    // Omit `t` from deps: i18n can change `t` identity and re-fire duplicate toasts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice, router]);
 
   return (
     <AuthLayout

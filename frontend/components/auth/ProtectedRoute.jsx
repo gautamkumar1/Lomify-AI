@@ -1,20 +1,16 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
 import { useGetMeQuery } from '@/lib/ApiSlice'
 import Cookies from 'js-cookie'
 import { getAuthCookieOptions } from '@/lib/cookieOptions'
+import { redirectToAuthUnlessOnSignIn } from '@/lib/authRedirect'
 
-function clearAuthAndRedirect(router) {
-  Cookies.remove('access_token', { path: '/' })
-  Cookies.remove('refresh_token', { path: '/' })
-  Cookies.remove('is_admin', { path: '/' })
-  router.replace('/login')
+function clearAuthAndRedirect() {
+  redirectToAuthUnlessOnSignIn({ notice: 'session_ended' })
 }
 
 export default function ProtectedRoute({ children }) {
-  const router = useRouter()
   const redirectedRef = useRef(false)
   const accessToken = Cookies.get('access_token')
   const { data: user, isLoading, isError, error } = useGetMeQuery(undefined, {
@@ -26,7 +22,7 @@ export default function ProtectedRoute({ children }) {
 
     if (!accessToken) {
       redirectedRef.current = true
-      clearAuthAndRedirect(router)
+      clearAuthAndRedirect()
       return
     }
 
@@ -48,12 +44,12 @@ export default function ProtectedRoute({ children }) {
         const authFailed = stillNoUser && (isError || error)
         if (authFailed) {
           redirectedRef.current = true
-          clearAuthAndRedirect(router)
+          clearAuthAndRedirect()
         }
       }, 800)
       return () => clearTimeout(timer)
     }
-  }, [accessToken, isLoading, isError, error, user, router])
+  }, [accessToken, isLoading, isError, error, user])
   // Show loading while redirecting or fetching
   if (!accessToken || isLoading || (!user && !isError)) {
     return (

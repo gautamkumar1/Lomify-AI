@@ -91,12 +91,23 @@ class ToastService {
    * @param {string} fallbackKey - Fallback message key
    */
   errorFromAPI(error, fallbackKey = 'SOMETHING_WENT_WRONG') {
-    const errorMessage = 
-      error?.data?.message || 
-      error?.data?.detail || 
-      error?.message || 
+    const status = error?.status ?? error?.originalStatus;
+    const detail = error?.data?.detail;
+    // Backend session slot revocation; redirect shows a single info toast on /auth — skip duplicate red error
+    if (
+      status === 401 &&
+      typeof detail === 'string' &&
+      detail.includes('Session ended')
+    ) {
+      return;
+    }
+
+    const errorMessage =
+      error?.data?.message ||
+      detail ||
+      error?.message ||
       getToastMessage(fallbackKey, this.getCurrentLanguage());
-    
+
     return this.error(fallbackKey, errorMessage);
   }
 }

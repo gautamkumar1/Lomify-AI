@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { X, Mic, Copy, Check } from 'lucide-react'
 import Cookies from 'js-cookie'
 import { API_BASE_URL } from '@/lib/ApiSlice'
+import { redirectToAuthUnlessOnSignIn } from '@/lib/authRedirect'
 import { LumaSpin } from '@/components/ui/luma-spin'
 
 export default function AudioTranscriptModal({ documentId, filename, isOpen, onClose }) {
@@ -34,6 +35,10 @@ export default function AudioTranscriptModal({ documentId, filename, isOpen, onC
         const res = await fetch(`${API_BASE_URL}/audio/${documentId}/transcript`, {
           headers: authHeaders,
         })
+        if (res.status === 401) {
+          redirectToAuthUnlessOnSignIn({ notice: 'session_ended' })
+          return
+        }
         if (!res.ok) {
           let message = `Failed to load transcript (HTTP ${res.status})`
           try {

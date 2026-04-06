@@ -4,6 +4,7 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react'
 import { useDispatch } from 'react-redux'
 import { apiSlice } from './ApiSlice'
+import { redirectToAuthUnlessOnSignIn } from './authRedirect'
 import Cookies from 'js-cookie'
 import i18n from './i18n'
 import { showError, errorFromAPI } from './toast'
@@ -46,6 +47,14 @@ function getAuthHeaders() {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   }
+}
+
+function redirectIfUnauthorized(res) {
+  if (res.status === 401) {
+    redirectToAuthUnlessOnSignIn({ notice: 'session_ended' })
+    return true
+  }
+  return false
 }
 
 // ─── SSE stream parser ────────────────────────────────────────────────────────
@@ -207,6 +216,9 @@ export function ChatProvider({ children }) {
       })
     }
 
+    // Do not call protected APIs on /auth (or when logged out): would 401 and loop redirect.
+    if (!Cookies.get('access_token')) return
+
     // Hydrate the active conversation so messages are ready on load
     if (activeId && isUUID(activeId)) hydrate(activeId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -334,6 +346,7 @@ export function ChatProvider({ children }) {
           body:    JSON.stringify({ conversation_id: null, message: trimmed, language: i18n.language }),
           signal:  controller.signal,
         })
+        if (redirectIfUnauthorized(res)) return
         if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
         const batcher = createDeltaBatcher(() => currentConvId, appendToLastAssistantMessage)
@@ -437,6 +450,7 @@ export function ChatProvider({ children }) {
         }),
         signal:  controller.signal,
       })
+      if (redirectIfUnauthorized(res)) return
       if (!res.ok) throw new Error(`Stream failed (${res.status})`)
 
       const batcher = createDeltaBatcher(conversationId, appendToLastAssistantMessage)
@@ -536,6 +550,7 @@ export function ChatProvider({ children }) {
           headers: getAuthHeadersFormData(),
           body:    formData,
         })
+        if (redirectIfUnauthorized(uploadRes)) return
         if (!uploadRes.ok) throw new Error(`Upload failed (${uploadRes.status})`)
         const { document_id } = await uploadRes.json()
 
@@ -555,6 +570,7 @@ export function ChatProvider({ children }) {
             break
           }
           if (pollRes.status !== 409) {
+            if (redirectIfUnauthorized(pollRes)) return
             // Unexpected error — stop polling
             throw new Error(`Unexpected status ${pollRes.status} while polling transcript`)
           }

@@ -12,6 +12,9 @@ class User:
         is_active: bool,
         is_superuser: bool,
         created_at: datetime | None = None,
+        *,
+        current_desktop_session_id: str | None = None,
+        current_mobile_session_id: str | None = None,
     ) -> None:
         self.id = id
         self.tenant_id = tenant_id
@@ -20,6 +23,8 @@ class User:
         self.is_active = is_active
         self.is_superuser = is_superuser
         self.created_at = created_at
+        self.current_desktop_session_id = current_desktop_session_id
+        self.current_mobile_session_id = current_mobile_session_id
 
     @classmethod
     def from_model(cls, model: object) -> "User":
@@ -32,4 +37,6 @@ class User:
             is_active=getattr(model, "is_active", True),
             is_superuser=getattr(model, "is_superuser", False),
             created_at=getattr(model, "created_at", None),
+            current_desktop_session_id=getattr(model, "current_desktop_session_id", None),
+            current_mobile_session_id=getattr(model, "current_mobile_session_id", None),
         )

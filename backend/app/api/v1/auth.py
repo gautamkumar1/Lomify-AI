@@ -10,16 +10,18 @@ from typing import Annotated
 
 from app.infrastructure.database.models.user_model import UserModel
 
-from app.api.deps import CurrentSuperuser, CurrentUser, get_current_user_required
+from app.api.deps import CurrentSuperuser, CurrentUser, get_access_token_from_request, get_current_user_required
 from app.core.config import get_settings
 from app.core.dependencies import get_db
 from app.core.email import send_email
+from app.core.device_session import device_type_from_user_agent
 from app.core.security import (
     build_cookie_params,
     create_access_token,
     create_refresh_token,
     decode_token,
 )
+from app.core.session_tokens import validate_access_session
 from app.core.rate_limit import check_and_increment
 from app.domain.audit import AuditEvent, audit_log
 from app.domain.branches.service import BranchService
@@ -32,6 +34,7 @@ from app.infrastructure.repositories.invite_token_repo import InviteTokenReposit
 from app.infrastructure.repositories.password_reset_token_repo import PasswordResetTokenRepository
 from app.shared.exceptions import (
     BadRequestError,
+    UnauthorizedError,
     invalid_credentials,
     inactive_user,
     tenant_not_found,
@@ -298,8 +301,16 @@ async def login(
             )
         )
         raise inactive_user()
-    access = create_access_token(str(user.id), str(user.tenant_id))
-    refresh = create_refresh_token(str(user.id), str(user.tenant_id))
+    device_type = device_type_from_user_agent(user_agent)
+    session_id = secrets.token_urlsafe(32)
+    await user_svc.set_device_session(user.id, user.tenant_id, device_type, session_id)
+    session_claims = {"session_id": session_id, "device_type": device_type}
+    access = create_access_token(
+        str(user.id), str(user.tenant_id), extra_claims=session_claims
+    )
+    refresh = create_refresh_token(
+        str(user.id), str(user.tenant_id), extra_claims=session_claims
+    )
     cookie_params = build_cookie_params()
     response.set_cookie(
         key=cookie_params["key"],
@@ -330,11 +341,14 @@ async def login(
 
 
 @router.post("/logout")
-async def logout(request: Request, response: Response) -> dict:
-    """Clear session cookie (shared auth)."""
+async def logout(
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Clear session cookie and revoke this device slot server-side."""
     ip, user_agent = _client_info(request)
-    settings = get_settings()
-    token = request.cookies.get(settings.cookie_name)
+    token = get_access_token_from_request(request)
     actor_id = None
     tenant_id = None
     if token:
@@ -342,10 +356,14 @@ async def logout(request: Request, response: Response) -> dict:
         if payload and payload.get("type") == "access":
             sub = payload.get("sub")
             tid = payload.get("tenant_id")
-            if sub and tid:
+            device_type = payload.get("device_type")
+            if sub and tid and device_type in ("desktop", "mobile"):
                 try:
                     actor_id = UUID(sub)
                     tenant_id = UUID(tid) if isinstance(tid, str) else tid
+                    await set_request_tenant_id(session, tenant_id)
+                    user_svc = UserService(session)
+                    await user_svc.clear_device_session(actor_id, tenant_id, device_type)
                 except (ValueError, TypeError):
                     pass
     audit_log(
@@ -446,8 +464,31 @@ async def refresh(
             )
         )
         raise invalid_credentials()
-    access = create_access_token(str(user.id), str(user.tenant_id))
-    new_refresh = create_refresh_token(str(user.id), str(user.tenant_id))
+    try:
+        validate_access_session(payload, user)
+    except UnauthorizedError as exc:
+        audit_log(
+            AuditEvent(
+                action="token_refresh_failure",
+                outcome="failure",
+                actor_id=user_id,
+                tenant_id=tenant_id,
+                details="session_invalid_or_revoked",
+                ip=ip,
+                user_agent=user_agent,
+            )
+        )
+        raise exc
+    session_claims = {
+        "session_id": payload["session_id"],
+        "device_type": payload["device_type"],
+    }
+    access = create_access_token(
+        str(user.id), str(user.tenant_id), extra_claims=session_claims
+    )
+    new_refresh = create_refresh_token(
+        str(user.id), str(user.tenant_id), extra_claims=session_claims
+    )
     cookie_params = build_cookie_params()
     response.set_cookie(
         key=cookie_params["key"],
