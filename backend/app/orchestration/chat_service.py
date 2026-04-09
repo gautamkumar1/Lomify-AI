@@ -34,6 +34,7 @@ from app.llm.azure_openai_service import AzureOpenAIService, StreamChunk
 from app.llm.schemas import ChatMessage, TokenUsage
 from app.orchestration.retrieval_service import RetrievedChunk, RetrievalService
 from app.core.config import get_settings
+from app.infrastructure.brave_search_service import BraveSearchService
 
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,10 @@ class ChatService:
         self._rag_top_k: int = 5
         # Separate budget for injected RAG context (approximate tokens).
         self._rag_max_tokens: int = 2048
+        self._brave = BraveSearchService(
+            api_key=settings.brave_search_api_key,
+            result_count=settings.brave_search_result_count,
+        )
 
     def _select_llm(self, *, use_rag: bool, query: str) -> tuple[AzureOpenAIService, str]:
         """
@@ -161,6 +166,7 @@ class ChatService:
         message: str,
         conversation_id: UUID | None = None,
         response_language: str | None = None,
+        web_search: bool = False,
     ) -> ChatServiceResult:
         """Send a user message, get assistant reply, and persist both messages.
 
@@ -200,12 +206,16 @@ class ChatService:
             )
             rag_ms = int((time.perf_counter() - rag_start) * 1000)
 
+        web_search_messages: list[ChatMessage] = []
+        if web_search:
+            web_search_messages = await self._build_web_search_messages(message)
+
         behavior_message = self._behavior_system_message()
         language_message = self._language_system_message(response_language)
         system_parts: list[ChatMessage] = [behavior_message]
         if language_message is not None:
             system_parts.append(language_message)
-        combined_history = [*system_parts, *rag_messages, *history_messages]
+        combined_history = [*system_parts, *rag_messages, *web_search_messages, *history_messages]
 
         # Append the new user message to the history and persist it
         user_msg_row = MessageModel(
@@ -281,6 +291,7 @@ class ChatService:
         conversation_id: UUID | None = None,
         on_complete: Callable[[TokenUsage], Coroutine[None, None, None]] | None = None,
         response_language: str | None = None,
+        web_search: bool = False,
     ) -> AsyncIterator[Any]:
         """Stream an assistant reply token-by-token while ensuring DB persistence on success.
 
@@ -328,12 +339,18 @@ class ChatService:
             )
             rag_ms = int((time.perf_counter() - rag_start) * 1000)
 
+        # Web search context (injected after RAG so document knowledge takes precedence)
+        web_search_messages: list[ChatMessage] = []
+        if web_search:
+            yield {"status": "searching_web"}
+            web_search_messages = await self._build_web_search_messages(message)
+
         behavior_message = self._behavior_system_message()
         language_message = self._language_system_message(response_language)
         system_parts: list[ChatMessage] = [behavior_message]
         if language_message is not None:
             system_parts.append(language_message)
-        combined_history = [*system_parts, *rag_messages, *history_messages]
+        combined_history = [*system_parts, *rag_messages, *web_search_messages, *history_messages]
 
         # Persist the new user message
         user_msg_row = MessageModel(
@@ -623,6 +640,27 @@ class ChatService:
         )
 
         return [ChatMessage(role="system", content=system_content)]
+
+    async def _build_web_search_messages(self, query: str) -> list[ChatMessage]:
+        """Fetch live web results via Brave Search and return as a system context message."""
+        results = await self._brave.search(query)
+        if not results:
+            return []
+
+        lines: list[str] = ["Here are recent web search results relevant to the user's query:\n"]
+        for i, r in enumerate(results, start=1):
+            lines.append(f"[{i}] {r.title}")
+            lines.append(f"URL: {r.url}")
+            if r.description:
+                lines.append(r.description)
+            lines.append("")
+
+        lines.append(
+            "Use these results to provide an up-to-date answer. "
+            "Cite sources by their [number] when referencing them."
+        )
+
+        return [ChatMessage(role="system", content="\n".join(lines))]
 
     def _estimate_tokens_for_message(self, message: ChatMessage) -> int:
         """Very rough token estimate based on content length.

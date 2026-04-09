@@ -1,4 +1,4 @@
-"""Celery task: transcribe audio via Azure OpenAI gpt-4o-transcribe, 
+"""Celery task: transcribe audio via Azure OpenAI whisper, 
 then ingest transcript into existing RAG pipeline."""
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def run_transcription_task(
 ) -> dict:
     """
     1. Download audio from Azure Blob Storage
-    2. Transcribe via Azure OpenAI gpt-4o-transcribe
+    2. Transcribe via Azure OpenAI whisper
     3. Feed transcript into existing RAG pipeline (ingest_document)
     4. Update document status to READY or FAILED
     """

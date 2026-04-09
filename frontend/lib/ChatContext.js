@@ -177,6 +177,7 @@ function makeSession(id, overrides = {}) {
     isStreaming: false,
     hydrated:   false,
     error:      null,
+    statusMessage: null,
     ...overrides,
   }
 }
@@ -192,6 +193,7 @@ export function ChatProvider({ children }) {
   const [activeChatId, setActiveChatId] = useState(() => ssGet(SS_ACTIVE))
 
   const streamControllers = useRef({})
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false)
   const [isRecording,    setIsRecording]    = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
   const mediaRecorderRef = useRef(null)
@@ -343,7 +345,7 @@ export function ChatProvider({ children }) {
         const res = await fetch(`${API_BASE}/chat/stream`, {
           method:  'POST',
           headers: getAuthHeaders(),
-          body:    JSON.stringify({ conversation_id: null, message: trimmed, language: i18n.language }),
+          body:    JSON.stringify({ conversation_id: null, message: trimmed, language: i18n.language, web_search: webSearchEnabled }),
           signal:  controller.signal,
         })
         if (redirectIfUnauthorized(res)) return
@@ -376,18 +378,27 @@ export function ChatProvider({ children }) {
             } catch (_) { /* ignore meta parse errors */ }
             continue
           }
+          if (evt.event === 'status') {
+            try {
+              const d = JSON.parse(evt.data || '{}')
+              if (d.status === 'searching_web') {
+                patchSession(currentConvId, { statusMessage: 'Searching the web...' })
+              }
+            } catch (_) {}
+            continue
+          }
           if (evt.event && evt.event !== 'message') continue
           const delta = parseStreamDelta(evt.data)
           if (delta !== '') batcher.push(delta)
         }
         batcher.flush()
-        patchSession(currentConvId, { isStreaming: false })
+        patchSession(currentConvId, { isStreaming: false, statusMessage: null })
         if (isUUID(currentConvId)) {
           dispatch(apiSlice.util.invalidateTags(["ChatHistory"]))
         }
       } catch (err) {
         if (err.name === 'AbortError') {
-          patchSession(currentConvId || tempId, { isStreaming: false })
+          patchSession(currentConvId || tempId, { isStreaming: false, statusMessage: null })
           return
         }
         setSessions((prev) => {
@@ -447,6 +458,7 @@ export function ChatProvider({ children }) {
           conversation_id: isUUID(conversationId) ? conversationId : null,
           message: trimmed,
           language: i18n.language,
+          web_search: webSearchEnabled,
         }),
         signal:  controller.signal,
       })
@@ -456,18 +468,27 @@ export function ChatProvider({ children }) {
       const batcher = createDeltaBatcher(conversationId, appendToLastAssistantMessage)
       for await (const evt of readSSEStream(res)) {
         if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
+        if (evt.event === 'status') {
+          try {
+            const d = JSON.parse(evt.data || '{}')
+            if (d.status === 'searching_web') {
+              patchSession(conversationId, { statusMessage: 'Searching the web...' })
+            }
+          } catch (_) {}
+          continue
+        }
         if (evt.event && evt.event !== 'message') continue
         const delta = parseStreamDelta(evt.data)
         if (delta !== '') batcher.push(delta)
       }
       batcher.flush()
-      patchSession(conversationId, { isStreaming: false })
+      patchSession(conversationId, { isStreaming: false, statusMessage: null })
       if (isUUID(conversationId)) {
         dispatch(apiSlice.util.invalidateTags(["ChatHistory"]))
       }
     } catch (err) {
       if (err.name === 'AbortError') {
-        patchSession(conversationId, { isStreaming: false })
+        patchSession(conversationId, { isStreaming: false, statusMessage: null })
         return
       }
       setSessions((prev) => {
@@ -486,7 +507,7 @@ export function ChatProvider({ children }) {
     } finally {
       delete streamControllers.current[conversationId]
     }
-  }, [activeChatId, dispatch, patchSession, appendToLastAssistantMessage])
+  }, [activeChatId, dispatch, patchSession, appendToLastAssistantMessage, webSearchEnabled])
 
   const stopGeneration = useCallback(() => {
     if (!activeChatId) return
@@ -622,6 +643,8 @@ export function ChatProvider({ children }) {
       isTranscribing,
       startRecording,
       stopRecording,
+      webSearchEnabled,
+      setWebSearchEnabled,
     }}>
       {children}
     </ChatContext.Provider>

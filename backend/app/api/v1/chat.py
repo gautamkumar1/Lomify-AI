@@ -45,6 +45,10 @@ class ChatRequest(BaseModel):
         default=None,
         description="Response language code, e.g. 'en', 'sv'. If omitted, default is English.",
     )
+    web_search: bool = Field(
+        default=False,
+        description="If true, fetch live web results via Brave Search and inject as context.",
+    )
 
 
 class ChatResponse(BaseModel):
@@ -113,6 +117,7 @@ async def post_chat(
             message=body.message,
             conversation_id=conversation_id,
             response_language=response_language,
+            web_search=body.web_search,
         )
     except ValueError as e:
         raise HTTPException(
@@ -197,9 +202,13 @@ async def post_chat_stream(
                 conversation_id=conversation_id,
                 on_complete=on_complete,
                 response_language=response_language,
+                web_search=body.web_search,
             ):
                 if isinstance(item, dict):
-                    yield _sse_event(item, event="meta")
+                    if "status" in item:
+                        yield _sse_event(item, event="status")
+                    else:
+                        yield _sse_event(item, event="meta")
                 else:
                     yield _sse_event({"delta": item})
         except ValueError as e:

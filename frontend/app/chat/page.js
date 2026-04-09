@@ -68,6 +68,8 @@ export default function ChatPage() {
     isTranscribing,
     startRecording,
     stopRecording,
+    webSearchEnabled,
+    setWebSearchEnabled,
   } = useChat()
   const { t } = useTranslation()
   const bottomRef = useRef(null)
@@ -154,6 +156,12 @@ export default function ChatPage() {
                   transition={{ delay: 0.15, duration: 0.4 }}
                   className="w-full mb-4"
                 >
+                  {activeSession?.isStreaming && activeSession?.statusMessage && (
+                    <div className="flex items-center gap-2 px-4 py-2 text-xs text-gray-400 dark:text-white/40">
+                      <div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+                      {activeSession.statusMessage}
+                    </div>
+                  )}
                   <ChatInput
                     onSend={sendMessage}
                     onStop={stopGeneration}
@@ -162,6 +170,8 @@ export default function ChatPage() {
                     isTranscribing={isTranscribing}
                     onStartRecording={startRecording}
                     onStopRecording={stopRecording}
+                    webSearchEnabled={webSearchEnabled}
+                    onToggleWebSearch={() => setWebSearchEnabled((prev) => !prev)}
                   />
                 </motion.div>
 
@@ -263,6 +273,12 @@ export default function ChatPage() {
               {/* Input pinned at bottom */}
               <div className="shrink-0 w-full px-4 pb-5 pt-3 bg-gradient-to-t from-white dark:from-[#1C1C22] via-white/90 dark:via-[#1C1C22]/90 to-transparent">
                 <div className="max-w-3xl mx-auto">
+                  {activeSession?.isStreaming && activeSession?.statusMessage && (
+                    <div className="flex items-center gap-2 px-4 py-2 text-xs text-gray-400 dark:text-white/40">
+                      <div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+                      {activeSession.statusMessage}
+                    </div>
+                  )}
                   <ChatInput
                     onSend={sendMessage}
                     onStop={stopGeneration}
@@ -271,6 +287,8 @@ export default function ChatPage() {
                     isTranscribing={isTranscribing}
                     onStartRecording={startRecording}
                     onStopRecording={stopRecording}
+                    webSearchEnabled={webSearchEnabled}
+                    onToggleWebSearch={() => setWebSearchEnabled((prev) => !prev)}
                   />
                 </div>
               </div>

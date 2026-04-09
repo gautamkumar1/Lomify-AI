@@ -89,6 +89,8 @@ export default function ChatInput({
   isTranscribing = false,
   onStartRecording,
   onStopRecording,
+  webSearchEnabled = false,
+  onToggleWebSearch,
 }) {
   const { t } = useTranslation()
 
@@ -450,6 +452,19 @@ export default function ChatInput({
             className="w-9 h-9 flex items-center justify-center rounded-xl text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/80 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
           >
             <Mic size={18} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleWebSearch?.()}
+            title={webSearchEnabled ? 'Turn off web search' : 'Search the web'}
+            className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
+              webSearchEnabled
+                ? 'text-orange-500 bg-orange-50 dark:bg-orange-500/10 hover:bg-orange-100 dark:hover:bg-orange-500/20'
+                : 'text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/80 hover:bg-gray-100 dark:hover:bg-white/5'
+            }`}
+          >
+            <Globe size={18} />
           </button>
         </div>
 

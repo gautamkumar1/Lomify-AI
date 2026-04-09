@@ -144,8 +144,8 @@ class Settings(BaseSettings):
         description="API version",
     )
     azure_openai_transcription_deployment: str = Field(
-        default="gpt-4o-transcribe",
-        description="Azure OpenAI deployment name for audio transcription (gpt-4o-transcribe)",
+        default="whisper",
+        description="Azure OpenAI deployment name for audio transcription (whisper)",
     )
     azure_openai_max_tokens: int = Field(
         default=2048,
@@ -169,6 +169,19 @@ class Settings(BaseSettings):
         default="lomex-docs",
         description="Azure AI Search index name (e.g. lomex-docs); must match index created in Azure",
     )
+
+    # Brave Search
+    brave_search_api_key: str = Field(
+        default="",
+        description="Brave Search API key for web search toggle feature",
+    )
+    brave_search_result_count: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        description="Number of Brave Search results to fetch per query",
+    )
+
     azure_search_indexer_name: str = Field(
         default="lomex-docs-indexer",
         description="Azure AI Search indexer name for on-demand run after upload (optional)",
