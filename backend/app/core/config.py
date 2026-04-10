@@ -176,10 +176,33 @@ class Settings(BaseSettings):
         description="Brave Search API key for web search toggle feature",
     )
     brave_search_result_count: int = Field(
+        default=10,
+        ge=1,
+        le=10,
+        description="Number of Brave Search web results per query (Brave API max 10)",
+    )
+    brave_search_fetch_pages_count: int = Field(
         default=5,
         ge=1,
         le=10,
-        description="Number of Brave Search results to fetch per query",
+        description="How many top Brave results get full HTML fetch + text extraction",
+    )
+    brave_search_page_content_max_chars: int = Field(
+        default=8000,
+        ge=500,
+        le=100_000,
+        description="Max characters of plain text kept per fetched page (after HTML strip)",
+    )
+    chat_max_context_tokens: int = Field(
+        default=16000,
+        ge=2000,
+        le=200_000,
+        description="Approximate max input tokens for chat (system + RAG + web + history); increase when using large web page fetches",
+    )
+
+    chat_timezone: str = Field(
+        default="Europe/Stockholm",
+        description="IANA timezone for injected current date/time in chat (e.g. Europe/Stockholm, UTC).",
     )
 
     azure_search_indexer_name: str = Field(

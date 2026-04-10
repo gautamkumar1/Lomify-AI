@@ -19,10 +19,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import List, Any
 import logging
 import time
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -75,7 +77,7 @@ class ChatService:
         self._memory = MemoryService(config=MemoryConfig())
         # Maximum approximate context tokens for LLM input. This is an approximate
         # budgeting mechanism, not an exact tokenizer.
-        self._max_context_tokens: int = 4000
+        self._max_context_tokens: int = settings.chat_max_context_tokens
         # RAG configuration: optional retrieval of document chunks.
         self._rag_enabled: bool = True
         self._rag_top_k: int = 5
@@ -84,7 +86,42 @@ class ChatService:
         self._brave = BraveSearchService(
             api_key=settings.brave_search_api_key,
             result_count=settings.brave_search_result_count,
+            fetch_pages_count=settings.brave_search_fetch_pages_count,
+            page_content_max_chars=settings.brave_search_page_content_max_chars,
         )
+        self._chat_tz = self._resolve_chat_timezone(settings.chat_timezone)
+
+    @staticmethod
+    def _resolve_chat_timezone(name: str) -> ZoneInfo:
+        try:
+            key = (name or "UTC").strip() or "UTC"
+            return ZoneInfo(key)
+        except Exception:
+            logger.warning("Invalid CHAT_TIMEZONE %r, using UTC", name)
+            return ZoneInfo("UTC")
+
+    def _clock_context_string(self) -> str:
+        """Human-readable clock for search rewrite and prompts (uses configured timezone)."""
+        now = datetime.now(self._chat_tz)
+        today = now.date()
+        yesterday = today - timedelta(days=1)
+        return (
+            f"Today (local): {today.isoformat()} ({now.strftime('%A')})\n"
+            f"Yesterday (local): {yesterday.isoformat()}\n"
+            f"Timezone: {self._chat_tz}\n"
+            f"Now: {now.isoformat(timespec='seconds')}"
+        )
+
+    def _datetime_context_message(self) -> ChatMessage:
+        """Inject server wall-clock so the model can resolve 'today' / 'yesterday' consistently."""
+        body = self._clock_context_string()
+        content = (
+            "Current time context — use this to interpret 'today', 'yesterday', 'now', 'latest', "
+            "and to judge whether web search results describe the same period:\n"
+            f"{body}\n"
+            "Resolve relative dates in user questions using the local dates above."
+        )
+        return ChatMessage(role="system", content=content)
 
     def _select_llm(self, *, use_rag: bool, query: str) -> tuple[AzureOpenAIService, str]:
         """
@@ -108,15 +145,27 @@ class ChatService:
         # Fallback.
         return self._llm, "default"
 
-    def _behavior_system_message(self) -> ChatMessage:
+    def _behavior_system_message(self, *, web_search: bool = False) -> ChatMessage:
         """Return a system message with conversation and length behavior rules."""
-        return ChatMessage(
-            role="system",
-            content=(
-                "You are Lomex AI Operator, an enterprise assistant for documents, infrastructure, and compliance. "
-                "Be concise and accurate. Use prior messages only as needed context; do not restate them."
-            ),
+        content = (
+            "You are Lomex AI Operator, an enterprise assistant for documents, infrastructure, and compliance. "
+            "Be concise and accurate. Use prior messages only as needed context; do not restate them."
         )
+        if web_search:
+            content += (
+                "\n\nYou have been provided with live web search results including actual page content "
+                "injected as context above. Use this content to answer questions about current events, "
+                "weather, sports scores, financial data, fund dividends, prices, and any real-time information. "
+                "Extract specific numbers, dates, and facts from the provided content. "
+                "Cite sources by their [number] when referencing specific data. "
+                "IMPORTANT: Never say you cannot access the internet or perform web searches — "
+                "you have already been given the search results, use them.\n\n"
+                "If a source clearly refers to a different year or date than the user's question "
+                "(per the time context), treat it as a different event or stale content: say that explicitly "
+                "instead of mixing old results with 'today' or 'yesterday'. "
+                "Do not substitute memorized facts from training when the user asked about a specific period."
+            )
+        return ChatMessage(role="system", content=content)
 
     def _language_system_message(self, response_language: str | None) -> ChatMessage | None:
         """Return a system message instructing the model to respond in the given language, or None."""
@@ -208,11 +257,15 @@ class ChatService:
 
         web_search_messages: list[ChatMessage] = []
         if web_search:
-            web_search_messages = await self._build_web_search_messages(message)
+            web_search_messages = await self._build_web_search_messages(
+                message,
+                history_messages=history_messages,
+            )
 
-        behavior_message = self._behavior_system_message()
+        datetime_message = self._datetime_context_message()
+        behavior_message = self._behavior_system_message(web_search=web_search)
         language_message = self._language_system_message(response_language)
-        system_parts: list[ChatMessage] = [behavior_message]
+        system_parts: list[ChatMessage] = [datetime_message, behavior_message]
         if language_message is not None:
             system_parts.append(language_message)
         combined_history = [*system_parts, *rag_messages, *web_search_messages, *history_messages]
@@ -343,11 +396,15 @@ class ChatService:
         web_search_messages: list[ChatMessage] = []
         if web_search:
             yield {"status": "searching_web"}
-            web_search_messages = await self._build_web_search_messages(message)
+            web_search_messages = await self._build_web_search_messages(
+                message,
+                history_messages=history_messages,
+            )
 
-        behavior_message = self._behavior_system_message()
+        datetime_message = self._datetime_context_message()
+        behavior_message = self._behavior_system_message(web_search=web_search)
         language_message = self._language_system_message(response_language)
-        system_parts: list[ChatMessage] = [behavior_message]
+        system_parts: list[ChatMessage] = [datetime_message, behavior_message]
         if language_message is not None:
             system_parts.append(language_message)
         combined_history = [*system_parts, *rag_messages, *web_search_messages, *history_messages]
@@ -641,9 +698,96 @@ class ChatService:
 
         return [ChatMessage(role="system", content=system_content)]
 
-    async def _build_web_search_messages(self, query: str) -> list[ChatMessage]:
+    async def _generate_search_query(
+        self,
+        *,
+        message: str,
+        history_messages: list[ChatMessage],
+    ) -> str:
+        """Rewrite the user message into a web search query using recent conversation context."""
+        text = (message or "").strip()
+        if not text:
+            return ""
+
+        try:
+            # Last few turns only — fast and enough for follow-ups like "what about 2024?"
+            recent = history_messages[-4:] if len(history_messages) > 4 else history_messages
+            history_lines: list[str] = []
+            for m in recent:
+                role = "User" if m.role == "user" else "Assistant"
+                chunk = (m.content or "")[:400]
+                history_lines.append(f"{role}: {chunk}")
+            history_text = "\n".join(history_lines)
+
+            clock = self._clock_context_string()
+            system_content = (
+                "You turn the latest user message into a single web search query, using the "
+                "recent conversation only when needed to resolve references or missing entities.\n\n"
+                "Output rules:\n"
+                "- Return only the query text: no labels, quotes, markdown, or explanation.\n"
+                "- If the latest message is short or uses pronouns, infer the subject from earlier turns.\n"
+                "- Add names, tickers, products, or places that are implied but not repeated.\n"
+                "- For 'today', 'yesterday', 'latest', 'last night', or 'current', use the dates in "
+                "the time context below (include explicit calendar dates and year in the query when helpful).\n"
+                "- Include years, dates, or time ranges when the user cares about when something happened.\n"
+                "- Prefer English for general web search; use Swedish or local terms when the topic is "
+                "clearly tied to Sweden (places, institutions, Swedish-only content).\n"
+                "- At most 12 words; omit question words and filler (e.g. what, how, tell me, find, please, search).\n"
+                "- No trailing punctuation."
+            )
+
+            rewrite_messages = [
+                ChatMessage(role="system", content=system_content),
+                ChatMessage(
+                    role="user",
+                    content=(
+                        f"Time context:\n{clock}\n\n"
+                        f"Recent conversation:\n{history_text}\n\n"
+                        f"Latest user message: {text}\n\n"
+                        "Search query:"
+                    ),
+                ),
+            ]
+
+            llm_client = self._llm_fast or self._llm
+            result = await llm_client.generate_chat_completion(rewrite_messages)
+            query = result.completion_text.strip().strip('"').strip("'")
+            query = " ".join(query.split())
+            if not query:
+                return text
+            logger.info(
+                "Search query rewritten: '%s' → '%s'",
+                text[:80],
+                query[:200],
+            )
+            return query
+
+        except Exception as exc:
+            logger.warning(
+                "Query rewrite failed, falling back to raw message: %s",
+                exc,
+            )
+            return text
+
+    async def _build_web_search_messages(
+        self,
+        message: str,
+        history_messages: list[ChatMessage] | None = None,
+    ) -> list[ChatMessage]:
         """Fetch live web results via Brave Search and return as a system context message."""
-        results = await self._brave.search(query)
+        text = (message or "").strip()
+        if not text:
+            return []
+
+        search_query = await self._generate_search_query(
+            message=text,
+            history_messages=history_messages or [],
+        )
+        search_query = (search_query or "").strip()
+        if not search_query:
+            return []
+
+        results = await self._brave.search(search_query)
         if not results:
             return []
 
@@ -651,13 +795,24 @@ class ChatService:
         for i, r in enumerate(results, start=1):
             lines.append(f"[{i}] {r.title}")
             lines.append(f"URL: {r.url}")
-            if r.description:
+            # Use full page content if we fetched it successfully,
+            # otherwise fall back to the Brave snippet
+            if r.page_content:
+                lines.append(r.page_content)
+            elif r.description:
                 lines.append(r.description)
             lines.append("")
 
+        now = datetime.now(self._chat_tz)
+        today_s = now.date().isoformat()
+        yesterday_s = (now.date() - timedelta(days=1)).isoformat()
         lines.append(
-            "Use these results to provide an up-to-date answer. "
-            "Cite sources by their [number] when referencing them."
+            "Use the content above to give an accurate, detailed answer. "
+            "Cite sources by their [number] when referencing specific data. "
+            "If the content contains tables or lists of numbers, extract "
+            "and present them clearly in your answer.\n"
+            f"If sources describe a different calendar date than 'today' or 'yesterday' for the user, say so. "
+            f"Today's local date ({self._chat_tz}): {today_s}; yesterday: {yesterday_s}."
         )
 
         return [ChatMessage(role="system", content="\n".join(lines))]
