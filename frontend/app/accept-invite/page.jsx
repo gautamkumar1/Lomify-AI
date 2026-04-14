@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { LomexAILogo } from "@/Icons/Icons";
-import GuestRoute from "@/components/auth/GuestRoute";
 import { ArrowLeft } from "lucide-react";
 import {
   useGetAcceptInviteQuery,
@@ -53,7 +52,6 @@ function AcceptInviteContent() {
   const ready = Boolean(token && data && !isFetching && !isError);
 
   return (
-    <GuestRoute>
       <div className="min-h-screen bg-white dark:bg-zinc-900 flex items-center justify-center">
         <div className="flex w-full items-center justify-center">
           <Link
@@ -168,7 +166,6 @@ function AcceptInviteContent() {
           </div>
         </div>
       </div>
-    </GuestRoute>
   );
 }
 

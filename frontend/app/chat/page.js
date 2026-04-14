@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, memo } from 'react'
+import { useEffect, useLayoutEffect, useRef, memo, useCallback, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
 import AppShell from '@/components/layout/AppShell'
@@ -8,9 +8,12 @@ import ChatMessage from '@/components/chat/ChatMessage'
 import ChatInput from '@/components/chat/ChatInput'
 import { useChat } from '@/lib/ChatContext'
 import { LomexAILogo } from '@/Icons/Icons'
-import { Brain, FileText, MessageCircle, PencilLine } from 'lucide-react'
+import { Brain, FileText, MessageCircle, PencilLine, ArrowDown } from 'lucide-react'
 import { errorFromAPI } from '@/lib/toast'
 import { LumaSpin } from '@/components/ui/luma-spin'
+
+/** Pixels from bottom to count as “at bottom” for follow-mode (ChatGPT-style). */
+const NEAR_BOTTOM_PX = 120
 
 const SUGGESTIONS = [
   { icon: <PencilLine size={14} />, label: 'Help me write' },
@@ -72,22 +75,108 @@ export default function ChatPage() {
     setWebSearchEnabled,
   } = useChat()
   const { t } = useTranslation()
-  const bottomRef = useRef(null)
+
   const messages = activeSession?.messages || []
+
+  const scrollContainerRef = useRef(null)
+  const lastUserMessageRef = useRef(null)
+  const bottomRef = useRef(null)
+  /** After send: keep the latest user turn at the top until the user scrolls to the bottom or the stream ends. */
+  const userTurnPinnedRef = useRef(false)
+  /** When true, new assistant tokens scroll the view to the bottom. */
+  const stickToBottomRef = useRef(true)
+  const prevMessagesLengthRef = useRef(0)
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
+
   const isStreaming = activeSession?.isStreaming ?? false
   const isLoading = activeSession?.isLoading ?? false
   const error = activeSession?.error ?? null
   const isEmpty = messages.length === 0
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length])
-
   const lastContent = messages[messages.length - 1]?.content ?? ''
+
+  const lastUserMessageIndex = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user') return i
+    }
+    return -1
+  }, [messages])
+
+  const syncScrollChrome = useCallback(() => {
+    const el = scrollContainerRef.current
+    if (!el) return
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+    const nearBottom = gap <= NEAR_BOTTOM_PX
+  
+    // ← REMOVE the userTurnPinnedRef block entirely
+    // Replace with:
+    stickToBottomRef.current = nearBottom
+  
+    const scrollable = el.scrollHeight > el.clientHeight + 2
+    setShowScrollToBottom(scrollable && !nearBottom)
+  }, [])
+
+  const handleSendMessage = useCallback(
+    (...args) => {
+      userTurnPinnedRef.current = true
+      stickToBottomRef.current = false
+      sendMessage(...args)
+      // Instant scroll avoids smooth-scroll + streaming layout fighting; pin blocks follow-bottom until user scrolls down.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          lastUserMessageRef.current?.scrollIntoView({ 
+            block: 'start', 
+            behavior: 'smooth'  // ← change instant to smooth
+          })
+          stickToBottomRef.current = false
+          syncScrollChrome()
+        })
+      })
+    },
+    [sendMessage, syncScrollChrome],
+  )
+
+  const handleScrollContainerScroll = useCallback(() => {
+    syncScrollChrome()
+  }, [syncScrollChrome])
+
+  const jumpToBottom = useCallback(() => {
+    userTurnPinnedRef.current = false
+    stickToBottomRef.current = true
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    requestAnimationFrame(() => syncScrollChrome())
+  }, [syncScrollChrome])
+
+  useLayoutEffect(() => {
+    if (!isEmpty) syncScrollChrome()
+  }, [isEmpty, syncScrollChrome])
+
+  // During streaming: only auto-scroll if the user is already in “follow bottom” mode (not while user turn is pinned at top).
   useEffect(() => {
     if (!isStreaming) return
-    bottomRef.current?.scrollIntoView({ behavior: 'instant' })
-  }, [isStreaming, lastContent])
+    if (userTurnPinnedRef.current) return
+    if (!stickToBottomRef.current) return
+    bottomRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' })
+    syncScrollChrome()
+  }, [isStreaming, lastContent, syncScrollChrome])
+
+  useEffect(() => {
+    if (!isStreaming) userTurnPinnedRef.current = false
+  }, [isStreaming])
+
+  // When not streaming: if message count changed (load history, etc.), scroll to bottom once.
+  useEffect(() => {
+    if (isStreaming) {
+      prevMessagesLengthRef.current = messages.length
+      return
+    }
+    if (messages.length !== prevMessagesLengthRef.current) {
+      prevMessagesLengthRef.current = messages.length
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+      stickToBottomRef.current = true
+      syncScrollChrome()
+    }
+  }, [messages.length, isStreaming, syncScrollChrome])
 
   useEffect(() => {
     if (error && messages.length === 0) {
@@ -163,7 +252,7 @@ export default function ChatPage() {
                     </div>
                   )}
                   <ChatInput
-                    onSend={sendMessage}
+                    onSend={handleSendMessage}
                     onStop={stopGeneration}
                     isStreaming={isStreaming}
                     isRecording={isRecording}
@@ -186,7 +275,7 @@ export default function ChatPage() {
                     <motion.button
                       key={s.label}
                       variants={suggestionItem}
-                      onClick={() => sendMessage(s.label)}
+                      onClick={() => handleSendMessage(s.label)}
                       whileHover={{ scale: 1.02, y: -1 }}
                       whileTap={{ scale: 0.97 }}
                       className="
@@ -216,14 +305,32 @@ export default function ChatPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25 }}
-              className="flex flex-col flex-1 overflow-hidden"
+              className="relative flex flex-col flex-1 overflow-hidden"
             >
-              <div className="flex-1 overflow-y-auto">
-                <div className="max-w-3xl w-full mx-auto px-4 md:px-6 py-8 space-y-6">
+              {/* scrollContainerRef: only mounted when !isEmpty (active chat); stable across follow-up sends */}
+              <div
+                ref={scrollContainerRef}
+                onScroll={handleScrollContainerScroll}
+                className="flex-1 min-h-0 overflow-y-auto"
+              >
+                <div
+                  className={`
+                    max-w-3xl w-full mx-auto px-4 md:px-6 py-8 space-y-6
+                    ${isStreaming ? 'pb-[min(42vh,22rem)]' : ''}
+                  `}
+                >
                   {activeSession?.title && (
-                    <p className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest mb-2">
-                      {activeSession.title}
-                    </p>
+                    <div
+                      className="
+                        sticky top-0 z-20 -mx-4 md:-mx-6 px-4 md:px-6 py-3 mb-2
+                        bg-white dark:bg-[#1C1C22]
+                        border-b border-zinc-100 dark:border-zinc-800/90
+                      "
+                    >
+                      <p className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest">
+                        {activeSession.title}
+                      </p>
+                    </div>
                   )}
 
                   {messages.map((msg, idx) => {
@@ -236,10 +343,14 @@ export default function ChatPage() {
                     return (
                       <motion.div
                         key={msg.id}
+                        ref={idx === lastUserMessageIndex ? lastUserMessageRef : undefined}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                        className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                        className={`
+                          flex scroll-mt-4
+                          ${msg.role === 'user' ? 'justify-end' : 'justify-start'}
+                        `}
                       >
                         {msg.role === 'user' ? (
                           <div className="w-full flex justify-end">
@@ -270,6 +381,23 @@ export default function ChatPage() {
                 </div>
               </div>
 
+              {showScrollToBottom && (
+                <button
+                  type="button"
+                  onClick={jumpToBottom}
+                  className="
+                    absolute bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] right-4 md:right-6 z-30
+                    flex h-10 w-10 items-center justify-center rounded-full
+                    border border-zinc-200/90 bg-white text-zinc-600 shadow-lg
+                    transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700
+                  "
+                  aria-label={t('scrollToBottom')}
+                  title={t('scrollToBottom')}
+                >
+                  <ArrowDown className="h-5 w-5" strokeWidth={2} aria-hidden />
+                </button>
+              )}
+
               {/* Input pinned at bottom */}
               <div className="shrink-0 w-full px-4 pb-5 pt-3 bg-gradient-to-t from-white dark:from-[#1C1C22] via-white/90 dark:via-[#1C1C22]/90 to-transparent">
                 <div className="max-w-3xl mx-auto">
@@ -280,7 +408,7 @@ export default function ChatPage() {
                     </div>
                   )}
                   <ChatInput
-                    onSend={sendMessage}
+                    onSend={handleSendMessage}
                     onStop={stopGeneration}
                     isStreaming={isStreaming}
                     isRecording={isRecording}

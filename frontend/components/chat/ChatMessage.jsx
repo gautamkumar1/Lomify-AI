@@ -8,17 +8,45 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import { useTranslation } from 'react-i18next'
 import {
-  Brain, CopyCheck, Copy, RotateCcw, Loader2,
+  Brain, CopyCheck, Copy,
   ChevronDown, FileText, Sparkles,
-  ThumbsUp,
-  ThumbsDown,
+  Clipboard, Check,
 } from 'lucide-react'
-import { useChat } from '@/lib/ChatContext'
 import { useChatNotifications } from '@/lib/chatNotification'
+import toast from 'react-hot-toast'
 
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
+
+/** Copy text; Clipboard API often fails on plain HTTP (non-localhost). Uses execCommand fallback. */
+async function copyTextToClipboard(text) {
+  if (typeof window === 'undefined') return false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* fall through — e.g. NotAllowedError on insecure origins */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'
+    document.body.appendChild(ta)
+    ta.focus()
+    ta.select()
+    ta.setSelectionRange(0, text.length)
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 function formatTime(ts) {
   if (!ts) return ''
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -28,16 +56,20 @@ function formatTime(ts) {
 // Code block with language label + copy button
 // ─────────────────────────────────────────────
 function CodeBlock({ children, className }) {
+  const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const lang    = /language-(\w+)/.exec(className || '')?.[1] ?? 'text'
   const code    = String(children).replace(/\n$/, '')
 
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(code).then(() => {
+  const handleCopy = useCallback(async () => {
+    const ok = await copyTextToClipboard(code)
+    if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    })
-  }, [code])
+    } else {
+      toast.error(t('copyFailed'))
+    }
+  }, [code, t])
 
   return (
     <div className="my-4 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700">
@@ -117,36 +149,49 @@ function SourcesSection({ sources, t }) {
 }
 
 // ─────────────────────────────────────────────
-// Action toolbar (hover)
+// Copy message text (assistant reply or user question; always visible)
 // ─────────────────────────────────────────────
-function ActionBar({ onCopy, copied, onRegenerate, isStreaming, t }) {
-  return (
-    <div className="flex items-center gap-0.5 mt-2.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-      <button
-        type="button"
-        onClick={onCopy}
-        title={t('copy')}
-        className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-all"
-      >
-        {copied
-          ? <CopyCheck className="w-3.5 h-3.5 text-emerald-500" />
-          : <Copy className="w-3.5 h-3.5" />
-        }
-        <span>{copied ? 'Copied' : t('copy')}</span>
-      </button>
+function MessageCopyButton({ text, t, className = '' }) {
+  const [copied, setCopied] = useState(false)
 
+  const handleCopy = useCallback(async () => {
+    const s = text ?? ''
+    if (!s.trim()) return
+    const ok = await copyTextToClipboard(s)
+    if (ok) {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } else {
+      toast.error(t('copyFailed'))
+    }
+  }, [text, t])
+
+  const empty = !(text ?? '').trim()
+
+  return (
+    <div className={`flex items-center ${className}`}>
       <button
         type="button"
-        title={t('regenerate')}
-        onClick={onRegenerate}
-        disabled={isStreaming}
-        className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+        onClick={handleCopy}
+        disabled={empty}
+        title={t('copy')}
+        aria-label={t('copy')}
+        className="
+          flex items-center gap-1.5 px-2 py-1 rounded-lg shrink-0
+          text-[11.5px] text-zinc-400 dark:text-zinc-500
+          hover:text-zinc-700 dark:hover:text-zinc-200
+          hover:bg-zinc-100 dark:hover:bg-zinc-700
+          transition-colors
+          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-300 dark:focus-visible:ring-zinc-600
+          disabled:opacity-30 disabled:pointer-events-none disabled:hover:bg-transparent
+        "
       >
-        {isStreaming
-          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          : <RotateCcw className="w-3.5 h-3.5" />
-        }
-        <span>{t('regenerate')}</span>
+        {copied ? (
+          <Check className="w-3.5 h-3.5 text-emerald-500" strokeWidth={2.25} aria-hidden />
+        ) : (
+          <Clipboard className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden />
+        )}
+        <span>{copied ? 'Copied' : t('copy')}</span>
       </button>
     </div>
   )
@@ -190,26 +235,17 @@ export default function ChatMessage({
   fontSize = '16px',
   fontFamily = 'inherit',
 }) {
-  const { t }                                  = useTranslation()
-  const { regenerateMessage, activeSession }   = useChat()
-  const [copied, setCopied]                    = useState(false)
+  const { t } = useTranslation()
   const { notify } = useChatNotifications()
-const prevStreaming = useRef(isStreaming)
+  const prevStreaming = useRef(isStreaming)
 
-useEffect(() => {
-  // Fires when streaming transitions from true → false (response just finished)
-  if (prevStreaming.current === true && isStreaming === false && message.role === 'assistant') {
-    notify(message.content)
-  }
-  prevStreaming.current = isStreaming
-}, [isStreaming, message.content, message.role, notify])
-
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(message.content).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    })
-  }, [message.content])
+  useEffect(() => {
+    // Fires when streaming transitions from true → false (response just finished)
+    if (prevStreaming.current === true && isStreaming === false && message.role === 'assistant') {
+      notify(message.content)
+    }
+    prevStreaming.current = isStreaming
+  }, [isStreaming, message.content, message.role, notify])
 
   // ── Thinking state ──────────────────────────
   if (isAwaitingFirstToken) return <ThinkingBubble />
@@ -217,18 +253,23 @@ useEffect(() => {
   // ── User bubble ─────────────────────────────
   if (message.role === 'user') {
     return (
-      <div className="flex justify-end mb-6 px-2 md:px-0 w-full min-w-0">
-        <div className="flex flex-col items-end gap-1.5 w-full max-w-[min(92%,42rem)] sm:max-w-[min(90%,44rem)]">
+      <div className="flex justify-end px-2 md:px-0 w-full min-w-0">
+        <div className="flex flex-col items-end gap-1 w-full max-w-[min(92%,42rem)] sm:max-w-[min(90%,44rem)]">
           <div
             className="
               bg-[#d37a24] text-white
               font-medium rounded-tl-xl rounded-bl-xl rounded-br-xl rounded-tr-none
-              px-5 py-3.5 leading-relaxed shadow-sm whitespace-pre-wrap
+              px-4 py-2.5 leading-relaxed shadow-sm whitespace-pre-wrap
             "
             style={{ fontSize, fontFamily }}
           >
             {message.content}
           </div>
+          <MessageCopyButton
+            text={message.content}
+            t={t}
+            className="w-full justify-end"
+          />
           {message.timestamp && (
             <span className="text-[11px] text-zinc-400 dark:text-zinc-500 px-1">
               {formatTime(message.timestamp)}
@@ -335,23 +376,13 @@ useEffect(() => {
           </div>
         )}
 
-          {/* Action bar — hover only, outside bubble */}
-          {!isStreaming && (
-            <ActionBar
-              onCopy={handleCopy}
-              copied={copied}
-              onRegenerate={() => regenerateMessage(message.id)}
-              isStreaming={activeSession?.isStreaming}
-              t={t}
-            />
-          )}
+        <MessageCopyButton text={message.content} t={t} />
 
-          {/* Timestamp */}
-          {message.timestamp && (
-            <span className="block text-[10.5px] text-zinc-400 dark:text-zinc-500 mt-1 px-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              {formatTime(message.timestamp)}
-            </span>
-          )}
+        {message.timestamp && (
+          <span className="block text-[10.5px] text-zinc-400 dark:text-zinc-500 mt-1 px-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            {formatTime(message.timestamp)}
+          </span>
+        )}
     </div>
   )
 }

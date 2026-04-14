@@ -59,6 +59,8 @@ const EnglishTranslation = {
     sources: 'sources',
     memoryContextUsed: 'Memory context used',
     copy: 'Copy',
+    scrollToBottom: 'Scroll to bottom',
+    copyFailed: 'Could not copy to clipboard',
     regenerate: 'Regenerate',
     suggestions: [
       'Explain our multi-tenant security architecture',

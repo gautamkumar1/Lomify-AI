@@ -59,6 +59,8 @@ const SwedenTranslation = {
   sources: "källor",
   memoryContextUsed: "Minneskontext använd",
   copy: "Kopiera",
+  scrollToBottom: "Scrolla till slutet",
+  copyFailed: "Kunde inte kopiera till urklipp",
   regenerate: "Generera igen",
   suggestions: [
     "Förklara vår säkerhetsarkitektur för multi-tenant",
