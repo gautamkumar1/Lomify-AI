@@ -72,6 +72,7 @@ class BranchResponse(BaseModel):
     id: UUID
     name: str
     description: str | None
+    system_prompt: str | None = None
     is_active: bool
     created_at: datetime
 
@@ -143,12 +144,14 @@ class BranchDetailResponse(BaseModel):
 class CreateBranchBody(BaseModel):
     name: str
     description: str | None = None
+    system_prompt: str | None = None
 
 
 class UpdateBranchBody(BaseModel):
     name: str | None = None
     description: str | None = None
     is_active: bool | None = None
+    system_prompt: str | None = None
 
 
 class TenantResponse(BaseModel):
@@ -583,7 +586,11 @@ async def create_branch(
     if existing:
         raise BadRequestError(detail="Branch name already exists")
 
-    created = await svc.create(name=normalized_name, description=body.description)
+    created = await svc.create(
+        name=normalized_name,
+        description=body.description,
+        system_prompt=body.system_prompt,
+    )
     return BranchResponse.model_validate(created)
 
 
@@ -610,6 +617,7 @@ async def update_branch(
         name=normalized_name,
         description=body.description,
         is_active=body.is_active,
+        system_prompt=body.system_prompt,
     )
     if not updated:
         raise NotFoundError(detail="Branch not found")

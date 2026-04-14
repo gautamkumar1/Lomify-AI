@@ -29,8 +29,17 @@ class BranchRepository:
         )
         return result.scalars().one_or_none()
 
-    async def create(self, name: str, description: str | None) -> BranchModel:
-        branch = BranchModel(name=name, description=description)
+    async def create(
+        self,
+        name: str,
+        description: str | None,
+        system_prompt: str | None = None,
+    ) -> BranchModel:
+        branch = BranchModel(
+            name=name,
+            description=description,
+            system_prompt=system_prompt,
+        )
         self._session.add(branch)
         await self._session.flush()
         await self._session.refresh(branch)
@@ -48,12 +57,15 @@ class BranchRepository:
         name: str | None = None,
         description: str | None = None,
         is_active: bool | None = None,
+        system_prompt: str | None = None,
     ) -> BranchModel | None:
         values: dict[str, object] = {}
         if name is not None:
             values["name"] = name
         if description is not None:
             values["description"] = description
+        if system_prompt is not None:
+            values["system_prompt"] = system_prompt
         if is_active is not None:
             values["is_active"] = is_active
         values["updated_at"] = datetime.now(timezone.utc)

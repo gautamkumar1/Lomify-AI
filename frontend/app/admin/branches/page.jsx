@@ -17,10 +17,11 @@ import {
   GitBranch,
   Calendar,
   Power,
+  Pencil,
   ChevronRight,
 } from 'lucide-react'
 
-function BranchCard({ branch, onToggle, isUpdating, onNavigate, t }) {
+function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
   const active = branch.is_active
   return (
     <motion.div
@@ -103,6 +104,18 @@ function BranchCard({ branch, onToggle, isUpdating, onNavigate, t }) {
           disabled={isUpdating}
           onClick={(e) => {
             e.stopPropagation()
+            onEdit(branch)
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 disabled:opacity-50"
+        >
+          <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+          {t('edit') || 'Edit'}
+        </button>
+        <button
+          type="button"
+          disabled={isUpdating}
+          onClick={(e) => {
+            e.stopPropagation()
             onToggle(branch)
           }}
           className={`
@@ -141,8 +154,14 @@ export default function BranchesPage() {
   const [updateBranch, { isLoading: isUpdating }] = useUpdateBranchMutation()
 
   const [showForm, setShowForm] = useState(false)
+  const [showEditForm, setShowEditForm] = useState(false)
+  const [editingBranchId, setEditingBranchId] = useState(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [systemPrompt, setSystemPrompt] = useState('')
+  const [editName, setEditName] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [editSystemPrompt, setEditSystemPrompt] = useState('')
   const [error, setError] = useState('')
 
   const branches = useMemo(() => data?.branches ?? [], [data])
@@ -160,9 +179,11 @@ export default function BranchesPage() {
       await createBranch({
         name: name.trim(),
         description: description.trim() || null,
+        system_prompt: systemPrompt.trim() || null,
       }).unwrap()
       setName('')
       setDescription('')
+      setSystemPrompt('')
       setShowForm(false)
     } catch (err) {
       setError(err?.data?.detail || t('failedToCreateBranch') || 'Failed to create branch')
@@ -172,6 +193,40 @@ export default function BranchesPage() {
   const onToggle = async (branch) => {
     try {
       await updateBranch({ id: branch.id, is_active: !branch.is_active }).unwrap()
+    } catch (_err) {
+      setError(t('failedToUpdateBranch') || 'Failed to update branch')
+    }
+  }
+
+  const onOpenEdit = (branch) => {
+    setError('')
+    setEditingBranchId(branch.id)
+    setEditName(branch.name || '')
+    setEditDescription(branch.description || '')
+    setEditSystemPrompt(branch.system_prompt || '')
+    setShowEditForm(true)
+  }
+
+  const onSaveEdit = async (e) => {
+    e.preventDefault()
+    setError('')
+    if (!editingBranchId) return
+    if (!editName.trim()) {
+      setError(t('nameRequired') || 'Name is required')
+      return
+    }
+    try {
+      await updateBranch({
+        id: editingBranchId,
+        name: editName.trim(),
+        description: editDescription.trim() || null,
+        system_prompt: editSystemPrompt.trim() || null,
+      }).unwrap()
+      setShowEditForm(false)
+      setEditingBranchId(null)
+      setEditName('')
+      setEditDescription('')
+      setEditSystemPrompt('')
     } catch (_err) {
       setError(t('failedToUpdateBranch') || 'Failed to update branch')
     }
@@ -225,6 +280,18 @@ export default function BranchesPage() {
                 className="w-full px-3 py-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/50 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400"
               />
             </div>
+            <div className="mt-3">
+              <label className="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300 mb-1.5">
+                System Prompt (AI Instructions)
+              </label>
+              <textarea
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                placeholder="Enter custom AI instructions for all tenants in this branch..."
+                rows={4}
+                className="w-full px-3 py-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/50 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400"
+              />
+            </div>
             <div className="flex gap-2 mt-4">
               <button
                 type="submit"
@@ -236,6 +303,57 @@ export default function BranchesPage() {
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
+                className="px-4 py-2 rounded-lg text-sm font-medium border border-zinc-200 dark:border-zinc-700"
+              >
+                {t('cancel') || 'Cancel'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {showEditForm && (
+          <form onSubmit={onSaveEdit} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 mb-6 shadow-sm">
+            <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 mb-3">{t('editBranch') || 'Edit branch'}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder={t('name') || 'Name'}
+                className="w-full px-3 py-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/50 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400"
+              />
+              <input
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder={t('description') || 'Description'}
+                className="w-full px-3 py-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/50 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400"
+              />
+            </div>
+            <div className="mt-3">
+              <label className="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300 mb-1.5">
+                System Prompt (AI Instructions)
+              </label>
+              <textarea
+                value={editSystemPrompt}
+                onChange={(e) => setEditSystemPrompt(e.target.value)}
+                placeholder="Enter custom AI instructions for all tenants in this branch..."
+                rows={4}
+                className="w-full px-3 py-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/50 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400"
+              />
+            </div>
+            <div className="flex gap-2 mt-4">
+              <button
+                type="submit"
+                disabled={isUpdating}
+                className="px-4 py-2 rounded-lg text-sm font-semibold bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50"
+              >
+                {t('save') || 'Save'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEditForm(false)
+                  setEditingBranchId(null)
+                }}
                 className="px-4 py-2 rounded-lg text-sm font-medium border border-zinc-200 dark:border-zinc-700"
               >
                 {t('cancel') || 'Cancel'}
@@ -266,6 +384,7 @@ export default function BranchesPage() {
                       key={branch.id}
                       branch={branch}
                       onToggle={onToggle}
+                      onEdit={onOpenEdit}
                       isUpdating={isUpdating}
                       onNavigate={goBranch}
                       t={t}
@@ -288,6 +407,7 @@ export default function BranchesPage() {
                       key={branch.id}
                       branch={branch}
                       onToggle={onToggle}
+                      onEdit={onOpenEdit}
                       isUpdating={isUpdating}
                       onNavigate={goBranch}
                       t={t}

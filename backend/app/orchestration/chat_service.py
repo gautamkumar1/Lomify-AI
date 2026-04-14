@@ -30,8 +30,10 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.cache.memory_service import MemoryService, MemoryConfig
 from app.infrastructure.database.context import set_request_tenant_id
+from app.infrastructure.database.models.branch_model import BranchModel
 from app.infrastructure.database.models.conversation_model import ConversationModel
 from app.infrastructure.database.models.message_model import MessageModel
+from app.infrastructure.database.models.tenant_model import TenantModel
 from app.llm.azure_openai_service import AzureOpenAIService, StreamChunk
 from app.llm.schemas import ChatMessage, TokenUsage
 from app.orchestration.retrieval_service import RetrievedChunk, RetrievalService
@@ -145,12 +147,19 @@ class ChatService:
         # Fallback.
         return self._llm, "default"
 
-    def _behavior_system_message(self, *, web_search: bool = False) -> ChatMessage:
+    def _behavior_system_message(
+        self,
+        *,
+        web_search: bool = False,
+        branch_system_prompt: str | None = None,
+    ) -> ChatMessage:
         """Return a system message with conversation and length behavior rules."""
         content = (
             "You are Lomex AI Operator, an enterprise assistant for documents, infrastructure, and compliance. "
             "Be concise and accurate. Use prior messages only as needed context; do not restate them."
         )
+        if branch_system_prompt and branch_system_prompt.strip():
+            content = f"{branch_system_prompt}\n\n{content}"
         if web_search:
             content += (
                 "\n\nYou have been provided with live web search results including actual page content "
@@ -166,6 +175,15 @@ class ChatService:
                 "Do not substitute memorized facts from training when the user asked about a specific period."
             )
         return ChatMessage(role="system", content=content)
+
+    async def _get_branch_system_prompt(self, *, tenant_id: UUID) -> str | None:
+        tenant = await self._session.get(TenantModel, tenant_id)
+        if tenant is None or tenant.branch_id is None:
+            return None
+        branch = await self._session.get(BranchModel, tenant.branch_id)
+        if branch is None:
+            return None
+        return branch.system_prompt
 
     def _language_system_message(self, response_language: str | None) -> ChatMessage | None:
         """Return a system message instructing the model to respond in the given language, or None."""
@@ -263,7 +281,11 @@ class ChatService:
             )
 
         datetime_message = self._datetime_context_message()
-        behavior_message = self._behavior_system_message(web_search=web_search)
+        branch_system_prompt = await self._get_branch_system_prompt(tenant_id=tenant_id)
+        behavior_message = self._behavior_system_message(
+            web_search=web_search,
+            branch_system_prompt=branch_system_prompt,
+        )
         language_message = self._language_system_message(response_language)
         system_parts: list[ChatMessage] = [datetime_message, behavior_message]
         if language_message is not None:
@@ -402,7 +424,11 @@ class ChatService:
             )
 
         datetime_message = self._datetime_context_message()
-        behavior_message = self._behavior_system_message(web_search=web_search)
+        branch_system_prompt = await self._get_branch_system_prompt(tenant_id=tenant_id)
+        behavior_message = self._behavior_system_message(
+            web_search=web_search,
+            branch_system_prompt=branch_system_prompt,
+        )
         language_message = self._language_system_message(response_language)
         system_parts: list[ChatMessage] = [datetime_message, behavior_message]
         if language_message is not None:
