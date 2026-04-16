@@ -51,11 +51,13 @@ def extract_text_from_bytes(content: bytes, content_type: str) -> str:
         import io
         reader = PdfReader(io.BytesIO(content))
         parts = []
-        for page in reader.pages:
+        for page_num, page in enumerate(reader.pages, start=1):
             try:
-                parts.append(page.extract_text() or "")
+                text = page.extract_text() or ""
             except Exception:
-                parts.append("")
+                text = ""
+            if text.strip():
+                parts.append(f"<<<PAGE_{page_num}>>>\n{text}")
         return "\n\n".join(parts)
 
     if ct == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" and DocxDocument is not None:

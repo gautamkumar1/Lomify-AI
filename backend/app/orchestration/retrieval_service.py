@@ -29,6 +29,7 @@ class RetrievedChunk:
     content: str
     chunk_index: int
     similarity_score: float
+    page_number: int | None = None
 
 
 class RetrievalService:
@@ -128,6 +129,7 @@ class RetrievalService:
                 content=h.get("content") or "",
                 chunk_index=int(h.get("chunk_index") or 0),
                 similarity_score=float(h.get("score") or 0.0),
+                page_number=int(h["page_number"]) if h.get("page_number") is not None else None,
             )
             out.append(chunk)
             logger.debug(

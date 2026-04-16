@@ -1,8 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useTranslation } from 'react-i18next'
+import { ArrowLeft } from 'lucide-react'
 import {
   useGetBranchesQuery,
   useGetTenantUsersQuery,
@@ -114,8 +116,17 @@ export default function TenantDetailPage() {
   if (!tenant) {
     return (
       <PageWrapper className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
-        <PageScrollLayout header={<div className="mb-2" />}>
-          <p className="text-sm text-gray-500 dark:text-zinc-400">{t('tenantNotFound') || 'Tenant not found'}</p>
+        <PageScrollLayout>
+          <div className="space-y-5 pb-10">
+            <Link
+              href="/admin/tenants"
+              className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" strokeWidth={2} />
+              {t('tenants') || 'Tenants'}
+            </Link>
+            <p className="text-sm text-gray-500 dark:text-zinc-400">{t('tenantNotFound') || 'Tenant not found'}</p>
+          </div>
         </PageScrollLayout>
       </PageWrapper>
     )
@@ -125,9 +136,17 @@ export default function TenantDetailPage() {
 
   return (
     <PageWrapper className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
-      <PageScrollLayout
-        header={(
-          <div className="mb-7 flex items-center justify-between gap-3">
+      <PageScrollLayout>
+        <div className="space-y-5 pb-10">
+          <Link
+            href="/admin/tenants"
+            className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" strokeWidth={2} />
+            {t('tenants') || 'Tenants'}
+          </Link>
+
+          <div className="flex items-center justify-between gap-3">
             <div>
               <h1 className="text-xl md:text-2xl font-semibold text-gray-900 dark:text-zinc-100">{tenant.name}</h1>
               <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">{t('tenantDetails') || 'Tenant Details'}</p>
@@ -163,8 +182,6 @@ export default function TenantDetailPage() {
               </div>
             )}
           </div>
-        )}
-      >
         <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl p-5 mb-4">
         {!editMode ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
@@ -284,6 +301,7 @@ export default function TenantDetailPage() {
       {error ? (
         <p className="text-sm text-red-600 dark:text-red-400 mt-3">{error}</p>
       ) : null}
+        </div>
       </PageScrollLayout>
     </PageWrapper>
   )

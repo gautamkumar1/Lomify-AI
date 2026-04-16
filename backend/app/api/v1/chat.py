@@ -207,6 +207,8 @@ async def post_chat_stream(
                 if isinstance(item, dict):
                     if "status" in item:
                         yield _sse_event(item, event="status")
+                    elif "sources" in item:
+                        yield _sse_event(item, event="sources")
                     else:
                         yield _sse_event(item, event="meta")
                 else:

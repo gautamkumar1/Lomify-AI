@@ -56,6 +56,7 @@ const SwedenTranslation = {
   askAnything: "Fråga vad som helst...",
   dataNotUsed: "Data används aldrig för träning · Hostas i Sverige",
   groundedIn: "Baseras på",
+  source: "källa",
   sources: "källor",
   memoryContextUsed: "Minneskontext använd",
   copy: "Kopiera",

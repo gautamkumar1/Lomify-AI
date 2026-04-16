@@ -194,6 +194,29 @@ class ChatService:
             )
         return None
 
+    def _extract_cited_sources(self, text: str, sources: list[str]) -> list[str]:
+        """Return only those source filenames that appear referenced in the response text.
+
+        Checks three signal levels per source:
+        1. Bracket citation format: [filename, Page N] or [filename, Chunk N]
+        2. Plain filename mention anywhere in text (e.g. "See Azure-Kubernetes-Service.pdf")
+        3. Stem match (filename without extension) for cases where the LLM drops the extension
+
+        This is intentionally broad so we don't miss legitimate document responses where
+        the LLM paraphrases rather than bracket-cites.
+        """
+        if not text or not sources:
+            return []
+        cited: list[str] = []
+        for source in sources:
+            if f"[{source}" in text or source in text:
+                cited.append(source)
+                continue
+            stem = source.rsplit(".", 1)[0] if "." in source else source
+            if stem and stem in text:
+                cited.append(source)
+        return cited
+
     def _is_simple_query(self, query: str) -> bool:
         """Heuristic: skip RAG for short, general queries to reduce latency."""
         text = (query or "").strip()
@@ -266,7 +289,7 @@ class ChatService:
         rag_ms = 0
         if use_rag:
             rag_start = time.perf_counter()
-            rag_messages = await self._build_rag_messages(
+            rag_messages, _ = await self._build_rag_messages(
                 user_id=user_id,
                 tenant_id=tenant_id,
                 query=message,
@@ -401,13 +424,14 @@ class ChatService:
 
         # Optional RAG: retrieve relevant chunks for the current user message.
         rag_messages: list[ChatMessage] = []
+        rag_sources: list[str] = []
         rag_decision_start = time.perf_counter()
         use_rag = await self._should_use_rag(tenant_id=tenant_id, query=message)
         rag_decision_ms = int((time.perf_counter() - rag_decision_start) * 1000)
         rag_ms = 0
         if use_rag:
             rag_start = time.perf_counter()
-            rag_messages = await self._build_rag_messages(
+            rag_messages, rag_sources = await self._build_rag_messages(
                 user_id=user_id,
                 tenant_id=tenant_id,
                 query=message,
@@ -493,6 +517,14 @@ class ChatService:
         latency_ms = int((time.perf_counter() - start) * 1000)
 
         assistant_text = "".join(full_text_parts)
+
+        # Emit sources only when the LLM actually cited them in the response.
+        # This avoids showing "Grounded in X sources" for messages like "Hi" where
+        # RAG ran but no document content was used in the answer.
+        cited_sources = self._extract_cited_sources(assistant_text, rag_sources)
+        if cited_sources:
+            yield {"sources": cited_sources}
+
         # If usage was not provided in the stream, fall back to zeros.
         if final_usage is None:
             final_usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
@@ -641,7 +673,7 @@ class ChatService:
         user_id: UUID,
         tenant_id: UUID,
         query: str,
-    ) -> list[ChatMessage]:
+    ) -> tuple[list[ChatMessage], list[str]]:
         """Retrieve relevant chunks and construct a system prompt with injected context.
 
         - Uses RetrievalService to fetch top K chunks for the query.
@@ -650,7 +682,7 @@ class ChatService:
         - Logs when RAG is used (or when no chunks are found).
         """
         if not query or not query.strip():
-            return []
+            return [], []
 
         service = RetrievalService(self._session, llm_service=self._llm)
         try:
@@ -662,7 +694,7 @@ class ChatService:
             )
         except Exception as exc:
             logger.warning("RAG retrieval failed; proceeding without context: %s", exc)
-            return []
+            return [], []
 
         if not chunks:
             logger.info(
@@ -674,7 +706,7 @@ class ChatService:
                 "No relevant passages were found in the user's documents. "
                 "Answer from general knowledge if appropriate, or say it's not in their documents."
             )
-            return [ChatMessage(role="system", content=no_context_msg)]
+            return [ChatMessage(role="system", content=no_context_msg)], []
 
         # Apply a simple approximate token budget over chunk contents.
         used_chunks: list[RetrievedChunk] = []
@@ -694,23 +726,41 @@ class ChatService:
                 "RAG context skipped; first chunk exceeds rag_max_tokens",
                 extra={"tenant_id": str(tenant_id), "rag_max_tokens": self._rag_max_tokens},
             )
-            return []
+            return [], []
 
         context_lines: list[str] = []
         for idx, ch in enumerate(used_chunks, start=1):
             text = ch.content or ""
-            header = f"[Chunk {idx}]"
-            if getattr(ch, "filename", None):
-                header += f" (filename: {ch.filename})"
-            context_lines.append(f"{header}\n{text.strip()}\n")
+            if ch.filename and ch.page_number is not None:
+                ref = f"[{ch.filename}, Page {ch.page_number}]"
+            elif ch.filename:
+                ref = f"[{ch.filename}, Chunk {ch.chunk_index}]"
+            else:
+                ref = f"[Chunk {ch.chunk_index}]"
+            context_lines.append(f"{ref}\n{text.strip()}\n")
 
         system_content = (
+            "The following passages were retrieved from the user's uploaded documents.\n"
+            "Each passage header shows its source label in square brackets, "
+            "e.g. [contract.pdf, Page 5] or [report.pdf, Chunk 2].\n\n"
+            "MANDATORY CITATION RULES — these override all persona, style, or tone instructions:\n"
+            "- After every fact or claim drawn from a passage, immediately append its source "
+            "label in square brackets exactly as shown in the passage header, "
+            "e.g. [contract.pdf, Page 5].\n"
+            "- Never omit the bracket citation. Even if your response style is conversational "
+            "or uses a persona, the inline source labels are required.\n"
+            "- If a fact comes from multiple passages, cite all labels together: "
+            "[contract.pdf, Page 3][policy.pdf, Page 7].\n"
+            "- If the passages do not cover the question, answer from general knowledge "
+            "and prefix that part with 'Based on general knowledge:'.\n\n"
             "Use ONLY the context below if it is relevant to the user's question. "
             "If the context is insufficient, say so briefly and answer from general knowledge.\n\n"
             "[CONTEXT]\n"
             + "\n".join(context_lines)
             + "\n[/CONTEXT]"
         )
+
+        sources = list({ch.filename for ch in used_chunks if ch.filename})
 
         logger.info(
             "RAG context applied",
@@ -722,7 +772,7 @@ class ChatService:
             },
         )
 
-        return [ChatMessage(role="system", content=system_content)]
+        return [ChatMessage(role="system", content=system_content)], sources
 
     async def _generate_search_query(
         self,

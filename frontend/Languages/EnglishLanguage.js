@@ -56,6 +56,7 @@ const EnglishTranslation = {
     askAnything: 'Ask anything...',
     dataNotUsed: 'Data never used for training · Hosted in Sweden',
     groundedIn: 'Grounded in',
+    source: 'source',
     sources: 'sources',
     memoryContextUsed: 'Memory context used',
     copy: 'Copy',

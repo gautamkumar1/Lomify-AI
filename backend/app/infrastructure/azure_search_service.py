@@ -78,7 +78,7 @@ def search(query_text: str, tenant_id: str, top_k: int = 5, embedding: list[floa
             top=top_k,
             search_mode=SearchMode.any,
             # Include filename so we can show/route context by document name.
-            select=["id", "document_id", "chunk_index", "filename", "content"],
+            select=["id", "document_id", "chunk_index", "page_number", "filename", "content"],
         )
     except Exception as exc:
         # During rollout, vector field/profile may not exist yet; fall back to
@@ -90,7 +90,7 @@ def search(query_text: str, tenant_id: str, top_k: int = 5, embedding: list[floa
             top=top_k,
             search_mode=SearchMode.any,
             # Include filename so we can show/route context by document name.
-            select=["id", "document_id", "chunk_index", "filename", "content"],
+            select=["id", "document_id", "chunk_index", "page_number", "filename", "content"],
         )
     out: list[dict[str, Any]] = []
     for r in results:
@@ -99,6 +99,7 @@ def search(query_text: str, tenant_id: str, top_k: int = 5, embedding: list[floa
                 "id": r.get("id"),
                 "document_id": r.get("document_id"),
                 "chunk_index": r.get("chunk_index", 0),
+                "page_number": r.get("page_number"),
                 "filename": r.get("filename"),
                 "content": r.get("content") or "",
                 "score": r.get("@search.score"),

@@ -112,34 +112,116 @@ function InlineCode({ children }) {
 }
 
 // ─────────────────────────────────────────────
-// Sources section
+// Inline citation badge  [filename, Page N]
+// ─────────────────────────────────────────────
+
+/** Matches citation brackets like [doc.pdf, Page 1] or [doc.pdf, Chunk 2] */
+const CITATION_SPLIT_RE = /(\[[^\[\]\n]+,\s*(?:Pages?|Chunk)[^\[\]\n]*\])/g
+const CITATION_TEST_RE  = /^\[[^\[\]\n]+,\s*(?:Pages?|Chunk)[^\[\]\n]*\]$/i
+
+function CitationBadge({ label }) {
+  // label = inner text without brackets, e.g. "doc.pdf, Page 1"
+  const comma = label.indexOf(',')
+  const filename = comma !== -1 ? label.slice(0, comma).trim() : label
+  const location = comma !== -1 ? label.slice(comma + 1).trim() : ''
+  return (
+    <span
+      title={label}
+      className="inline-flex items-center gap-1 mx-0.5 px-2 py-[3px] text-[11px] font-medium rounded-full
+        bg-amber-50 dark:bg-amber-950/40
+        text-amber-700 dark:text-amber-300
+        border border-amber-200 dark:border-amber-800
+        align-middle whitespace-nowrap not-italic"
+    >
+      <FileText className="w-3 h-3 shrink-0 text-amber-500 dark:text-amber-400" />
+      <span className="max-w-[110px] truncate">{filename}</span>
+      {location && <span className="opacity-60 font-normal">{location}</span>}
+    </span>
+  )
+}
+
+/**
+ * Split a plain string by citation patterns and return an array of strings + CitationBadge elements.
+ * Returns the original string unchanged when no citations are found.
+ */
+function splitWithCitations(text) {
+  const parts = text.split(CITATION_SPLIT_RE)
+  if (parts.length <= 1) return [text]
+  return parts
+    .map((part, i) => {
+      if (CITATION_TEST_RE.test(part)) {
+        return <CitationBadge key={`cite-${i}`} label={part.slice(1, -1)} />
+      }
+      return part || null
+    })
+    .filter(Boolean)
+}
+
+/**
+ * Recursively walk React children and replace citation bracket strings with CitationBadge elements.
+ * Safe to call on any children value (string, array, element, null).
+ */
+function wrapWithCitations(children) {
+  if (children == null) return children
+  if (typeof children === 'string') return splitWithCitations(children)
+  if (Array.isArray(children)) {
+    return children.flatMap((child, idx) => {
+      if (typeof child === 'string') {
+        const parts = splitWithCitations(child)
+        // Re-key CitationBadge elements to avoid duplicates when inside an array
+        return parts.map((p, j) =>
+          p && typeof p === 'object' ? { ...p, key: `arr-${idx}-${j}` } : p
+        )
+      }
+      return [child]
+    })
+  }
+  return children
+}
+
+// ─────────────────────────────────────────────
+// Sources panel  (shown after response streams)
 // ─────────────────────────────────────────────
 function SourcesSection({ sources, t }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   if (!sources?.length) return null
 
+  const count = sources.length
+
   return (
-    <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+    <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800/60">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-1.5 text-[12px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors font-medium"
+        className="flex items-center gap-2 text-[12px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors group"
       >
-        <FileText className="w-3.5 h-3.5" />
-        {t('groundedIn')} {sources.length} {t('sources')}
-        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <span className="flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-100 dark:bg-amber-900/50 shrink-0">
+          <FileText className="w-[10px] h-[10px] text-amber-600 dark:text-amber-400" />
+        </span>
+        <span>
+          {t('groundedIn')} <span className="text-amber-600 dark:text-amber-400 font-semibold">{count}</span>{' '}
+          {count === 1 ? t('source') : t('sources')}
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
       </button>
 
       {open && (
-        <div className="flex flex-wrap gap-1.5 mt-2.5">
+        <div className="flex flex-wrap gap-2 mt-2.5 pl-0.5">
           {sources.map((src) => (
             <span
               key={src}
               title={src}
-              className="inline-flex items-center gap-1 px-2 py-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[11.5px] rounded-lg font-mono truncate max-w-[180px] border border-zinc-200 dark:border-zinc-700"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-medium
+                bg-gradient-to-r from-amber-50 to-orange-50
+                dark:from-amber-950/30 dark:to-orange-950/30
+                text-amber-800 dark:text-amber-300
+                border border-amber-200/80 dark:border-amber-800/50
+                shadow-sm max-w-[240px]"
             >
-              <FileText className="w-2.5 h-2.5 shrink-0 text-zinc-400" />
-              {src}
+              <FileText className="w-3 h-3 shrink-0 text-amber-500 dark:text-amber-400" />
+              <span className="truncate">{src}</span>
             </span>
           ))}
         </div>
@@ -287,7 +369,7 @@ export default function ChatMessage({
             remarkPlugins={[remarkGfm]}
             components={{
               p: ({ children }) => (
-                <p className="mb-4 last:mb-0 leading-[1.75]">{children}</p>
+                <p className="mb-4 last:mb-0 leading-[1.75]">{wrapWithCitations(children)}</p>
               ),
               ul: ({ children }) => (
                 <ul className="mb-4 last:mb-0 pl-0 space-y-2 list-none">{children}</ul>
@@ -298,7 +380,7 @@ export default function ChatMessage({
               li: ({ children }) => (
                 <li className="flex items-start gap-2.5 leading-[1.75]">
                   <span className="mt-[10px] w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0" />
-                  <span>{children}</span>
+                  <span>{wrapWithCitations(children)}</span>
                 </li>
               ),
               h1: ({ children }) => (

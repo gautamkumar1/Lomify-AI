@@ -341,6 +341,7 @@ export function ChatProvider({ children }) {
       streamControllers.current[tempId] = controller
 
       let currentConvId = tempId
+      let currentAssistantMessageId = placeholderId
       try {
         const res = await fetch(`${API_BASE}/chat/stream`, {
           method:  'POST',
@@ -357,7 +358,11 @@ export function ChatProvider({ children }) {
           if (evt.event === 'meta') {
             try {
               const data = JSON.parse(evt.data || '{}')
+              const assistantMessageId = data.assistant_message_id
               const realId = data.conversation_id
+              if (assistantMessageId) {
+                currentAssistantMessageId = assistantMessageId
+              }
               if (realId) {
                 batcher.flush()
                 setSessions((prev) => {
@@ -365,7 +370,16 @@ export function ChatProvider({ children }) {
                   if (!temp) return prev
                   const next = { ...prev }
                   delete next[tempId]
-                  next[realId] = { ...temp, id: realId }
+                  // Carry the message id update and session rename in one atomic call
+                  next[realId] = {
+                    ...temp,
+                    id: realId,
+                    messages: assistantMessageId
+                      ? temp.messages.map((m) =>
+                          m.id === placeholderId ? { ...m, id: assistantMessageId } : m
+                        )
+                      : temp.messages,
+                  }
                   return next
                 })
                 setActiveChatId(realId)
@@ -376,6 +390,21 @@ export function ChatProvider({ children }) {
                 currentConvId = realId
               }
             } catch (_) { /* ignore meta parse errors */ }
+            continue
+          }
+          if (evt.event === 'sources') {
+            try {
+              const { sources } = JSON.parse(evt.data || '{}')
+              setSessions((prev) => {
+                const sess = prev[currentConvId]
+                if (!sess) return prev
+                const msgs = [...sess.messages]
+                const idx = msgs.map((m) => m.role).lastIndexOf('assistant')
+                if (idx === -1) return prev
+                msgs[idx] = { ...msgs[idx], sources }
+                return { ...prev, [currentConvId]: { ...sess, messages: msgs } }
+              })
+            } catch (_) {}
             continue
           }
           if (evt.event === 'status') {
@@ -430,6 +459,7 @@ export function ChatProvider({ children }) {
     streamControllers.current[conversationId] = controller
 
     const placeholderId = `a-${Date.now()}`
+    let currentAssistantMessageId = placeholderId
 
     setSessions((prev) => {
       if (!prev[conversationId]) return prev
@@ -468,6 +498,44 @@ export function ChatProvider({ children }) {
       const batcher = createDeltaBatcher(conversationId, appendToLastAssistantMessage)
       for await (const evt of readSSEStream(res)) {
         if (evt.event === 'error') throw new Error(parseStreamError(evt.data))
+        if (evt.event === 'meta') {
+          try {
+            const data = JSON.parse(evt.data || '{}')
+            const assistantMessageId = data.assistant_message_id
+            if (assistantMessageId) {
+              setSessions((prev) => {
+                const sess = prev[conversationId]
+                if (!sess) return prev
+                return {
+                  ...prev,
+                  [conversationId]: {
+                    ...sess,
+                    messages: sess.messages.map((m) =>
+                      m.id === currentAssistantMessageId ? { ...m, id: assistantMessageId } : m
+                    ),
+                  },
+                }
+              })
+              currentAssistantMessageId = assistantMessageId
+            }
+          } catch (_) {}
+          continue
+        }
+        if (evt.event === 'sources') {
+          try {
+            const { sources } = JSON.parse(evt.data || '{}')
+            setSessions((prev) => {
+              const sess = prev[conversationId]
+              if (!sess) return prev
+              const msgs = [...sess.messages]
+              const idx = msgs.map((m) => m.role).lastIndexOf('assistant')
+              if (idx === -1) return prev
+              msgs[idx] = { ...msgs[idx], sources }
+              return { ...prev, [conversationId]: { ...sess, messages: msgs } }
+            })
+          } catch (_) {}
+          continue
+        }
         if (evt.event === 'status') {
           try {
             const d = JSON.parse(evt.data || '{}')

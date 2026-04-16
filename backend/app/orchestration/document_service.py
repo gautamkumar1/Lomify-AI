@@ -2,8 +2,23 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from uuid import UUID
+
+
+def _extract_page_number(chunk_text: str) -> tuple[int | None, str]:
+    """If chunk contains <<<PAGE_N>>> markers, extract the first page number and strip all markers.
+
+    Returns (page_number, clean_text). Returns (None, chunk_text) when no markers are present.
+    """
+    marker_re = re.compile(r"<<<PAGE_(\d+)>>>\n?")
+    matches = list(marker_re.finditer(chunk_text))
+    if not matches:
+        return None, chunk_text
+    page_number = int(matches[0].group(1))
+    clean = marker_re.sub("", chunk_text).strip()
+    return page_number, clean
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -140,13 +155,15 @@ class DocumentService:
             ) from e
 
         chunk_models: list[DocumentChunkModel] = []
-        for idx, (content, embedding) in enumerate(zip(chunks_text, embeddings)):
+        for idx, (raw_content, embedding) in enumerate(zip(chunks_text, embeddings)):
+            page_number, content = _extract_page_number(raw_content)
             chunk = DocumentChunkModel(
                 document_id=doc.id,
                 tenant_id=tenant_id,
                 content=content,
                 embedding=embedding,
                 chunk_index=idx,
+                page_number=page_number,
             )
             chunk_models.append(chunk)
             self._session.add(chunk)
@@ -172,6 +189,7 @@ class DocumentService:
                 "document_id": str(doc.id),
                 "filename": filename,
                 "chunk_index": chunk.chunk_index,
+                "page_number": chunk.page_number,
                 "content": chunk.content,
                 "content_vector": chunk.embedding,
             }
