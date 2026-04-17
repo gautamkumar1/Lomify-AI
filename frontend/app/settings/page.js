@@ -14,7 +14,7 @@ import {
 import Cookies from 'js-cookie'
 import { ThemeContext } from '@/context/themeContext'
 import { PageWrapper, itemVariants } from '@/components/ui/page-wrapper'
-import { useGetMeQuery, useLogoutUserMutation } from '@/lib/ApiSlice'
+import { useGetMeQuery, useLogoutUserMutation, useUpdateOtpPreferenceMutation } from '@/lib/ApiSlice'
 import { useRouter } from 'next/navigation'
 
 /* ── helpers ─────────────────────────────────────────── */
@@ -73,7 +73,7 @@ const TABS = [
   { id: 'appearance',    labelKey: 'settingsTabAppearance', icon: Palette },
   // { id: 'notifications', labelKey: 'settingsTabNotifications', icon: Bell },
   { id: 'security',      labelKey: 'settingsTabSecurity', icon: ShieldCheck },
-  { id: 'apikeys',       labelKey: 'settingsTabApiKeys', icon: KeyRound, adminOnly: true },
+  // { id: 'apikeys',       labelKey: 'settingsTabApiKeys', icon: KeyRound, adminOnly: true },
 ]
 
 const LANGUAGES = [
@@ -93,6 +93,13 @@ export default function SettingsPage() {
 
   const { data: user } = useGetMeQuery(undefined, { skip: !accessToken })
   const [logoutUser] = useLogoutUserMutation()
+  const [updateOtpPreference, { isLoading: isTogglingOtp }] = useUpdateOtpPreferenceMutation()
+
+  const handleToggle2FA = async () => {
+    try {
+      await updateOtpPreference({ enabled: !user?.otp_enabled }).unwrap()
+    } catch {}
+  }
 
   const [activeTab, setActiveTab] = useState('profile')
   const [lang, setLang] = useState(i18n.language || 'en')
@@ -385,6 +392,52 @@ export default function SettingsPage() {
                     transition={{ duration: 0.2 }}
                     className="space-y-4"
                   >
+                    {/* 2FA toggle */}
+                    <SectionCard>
+                      <SectionHeader
+                        title={t('settings2FATitle') || 'Two-Factor Authentication'}
+                        description={t('settings2FADescription') || 'Add an extra layer of security to your account. When enabled, you will receive a one-time code by email each time you sign in.'}
+                      />
+                      <div className="px-5 py-4 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${user?.otp_enabled ? 'bg-emerald-100 dark:bg-emerald-950/40' : 'bg-zinc-100 dark:bg-zinc-800'}`}>
+                            <ShieldCheck className={`w-4 h-4 ${user?.otp_enabled ? 'text-emerald-500' : 'text-zinc-400 dark:text-zinc-500'}`} strokeWidth={1.8} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-medium text-zinc-800 dark:text-zinc-200">
+                              {user?.otp_enabled
+                                ? (t('settings2FAEnabled') || 'Two-factor authentication is ON')
+                                : (t('settings2FADisabled') || 'Two-factor authentication is OFF')}
+                            </p>
+                            <p className="text-[11.5px] text-zinc-400 dark:text-zinc-500 mt-0.5">
+                              {user?.otp_enabled
+                                ? (t('settings2FAEnabledHint') || 'You will be asked for a code every time you sign in.')
+                                : (t('settings2FADisabledHint') || 'Enable to require a verification code on each sign-in.')}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleToggle2FA}
+                          disabled={isTogglingOtp || !user}
+                          aria-pressed={!!user?.otp_enabled}
+                          className={`
+                            relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent
+                            transition-colors duration-200 ease-in-out focus:outline-none
+                            disabled:opacity-50 disabled:cursor-not-allowed
+                            ${user?.otp_enabled ? 'bg-emerald-500' : 'bg-zinc-200 dark:bg-zinc-700'}
+                          `}
+                        >
+                          <span className={`
+                            pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm
+                            ring-0 transition-transform duration-200 ease-in-out
+                            ${user?.otp_enabled ? 'translate-x-5' : 'translate-x-0'}
+                          `} />
+                        </button>
+                      </div>
+                    </SectionCard>
+
+                    {/* Compliance info */}
                     <SectionCard>
                       <SectionHeader
                         title={t('securityCompliance')}

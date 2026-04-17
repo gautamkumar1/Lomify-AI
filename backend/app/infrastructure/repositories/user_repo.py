@@ -133,6 +133,16 @@ class UserRepository:
             .values(**values)
         )
 
+    async def set_otp_enabled(self, user_id: UUID, tenant_id: UUID, enabled: bool) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(
+                UserModel.id == user_id,
+                UserModel.tenant_id == tenant_id,
+            )
+            .values(otp_enabled=enabled)
+        )
+
     async def clear_all_sessions(self, user_id: UUID, tenant_id: UUID) -> None:
         await self._session.execute(
             update(UserModel)

@@ -1,6 +1,6 @@
 import secrets
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
@@ -73,6 +73,7 @@ class UserMe(BaseModel):
     full_name: str | None
     is_active: bool
     is_superuser: bool
+    otp_enabled: bool = False
     tenant_name: str | None = None
     branch_name: str | None = None
     created_at: datetime | None = None
@@ -101,6 +102,7 @@ async def _build_user_me(session: AsyncSession, user: UserEntity) -> UserMe:
         full_name=user.full_name,
         is_active=user.is_active,
         is_superuser=user.is_superuser,
+        otp_enabled=user.otp_enabled,
         tenant_name=tenant_name,
         branch_name=branch_name,
         created_at=user.created_at,
@@ -144,16 +146,34 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class OTPPreferenceBody(BaseModel):
+    enabled: bool
+
+
+class OTPRequiredResponse(BaseModel):
+    otp_required: bool = True
+    user_id: str
+    tenant_id: str
+    session_id: str
+
+
+class VerifyOTPBody(BaseModel):
+    user_id: str
+    tenant_id: str
+    session_id: str
+    otp: str = Field(..., min_length=6, max_length=6)
+
+
 # --- Routes ---
 
 
-@router.post("/login", response_model=TokenPair)
+@router.post("/login", response_model=TokenPair | OTPRequiredResponse)
 async def login(
     request: Request,
     body: LoginBody,
     response: Response,
     session: Annotated[AsyncSession, Depends(get_db)],
-) -> TokenPair:
+) -> TokenPair | OTPRequiredResponse:
     """Login with email + password. Requires tenant_slug for multi-tenant. Sets HTTP-only cookie."""
     ip, user_agent = _client_info(request)
     # Brute-force protection: limit login attempts per IP (fail open if Redis unavailable)
@@ -301,6 +321,147 @@ async def login(
             )
         )
         raise inactive_user()
+    if user.otp_enabled:
+        redis = get_redis()
+        otp_code = f"{secrets.randbelow(1000000):06d}"
+        otp_session_id = str(uuid4())
+        otp_key = f"otp:{user.id}:{otp_session_id}"
+        attempts_key = f"otp_attempts:{user.id}:{otp_session_id}"
+        resend_key = f"otp_resend:{user.id}"
+        if await redis.get(resend_key):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Please wait before requesting another OTP.",
+            )
+        await redis.setex(otp_key, 600, otp_code)
+        await redis.setex(attempts_key, 600, 0)
+        await redis.setex(resend_key, 30, "1")
+        subject = "Your login verification code"
+        html = (
+            f"<p>Your verification code is: <strong>{otp_code}</strong></p>"
+            f"<p>This code expires in 10 minutes.</p>"
+        )
+        await send_email(to=user.email, subject=subject, html_body=html)
+        audit_log(
+            AuditEvent(
+                action="otp_sent",
+                outcome="success",
+                actor_id=user.id,
+                tenant_id=user.tenant_id,
+                ip=ip,
+                user_agent=user_agent,
+            )
+        )
+        return OTPRequiredResponse(
+            user_id=str(user.id),
+            tenant_id=str(user.tenant_id),
+            session_id=otp_session_id,
+        )
+    device_type = device_type_from_user_agent(user_agent)
+    session_id = secrets.token_urlsafe(32)
+    await user_svc.set_device_session(user.id, user.tenant_id, device_type, session_id)
+    session_claims = {"session_id": session_id, "device_type": device_type}
+    access = create_access_token(
+        str(user.id), str(user.tenant_id), extra_claims=session_claims
+    )
+    refresh = create_refresh_token(
+        str(user.id), str(user.tenant_id), extra_claims=session_claims
+    )
+    cookie_params = build_cookie_params()
+    response.set_cookie(
+        key=cookie_params["key"],
+        value=access,
+        httponly=cookie_params["httponly"],
+        secure=cookie_params["secure"],
+        samesite=cookie_params["samesite"],
+        max_age=cookie_params["max_age"],
+        path=cookie_params["path"],
+        **({"domain": cookie_params["domain"]} if cookie_params.get("domain") else {}),
+    )
+    audit_log(
+        AuditEvent(
+            action="login_success",
+            outcome="success",
+            actor_id=user.id,
+            tenant_id=user.tenant_id,
+            ip=ip,
+            user_agent=user_agent,
+        )
+    )
+    settings = get_settings()
+    return TokenPair(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=settings.jwt_access_expire_minutes * 60,
+    )
+
+
+@router.post("/verify-otp", response_model=TokenPair)
+async def verify_otp(
+    body: VerifyOTPBody,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> TokenPair:
+    """Verify a 6-digit OTP issued during login and exchange it for a token pair."""
+    ip, user_agent = _client_info(request)
+    redis = get_redis()
+    otp_key = f"otp:{body.user_id}:{body.session_id}"
+    attempts_key = f"otp_attempts:{body.user_id}:{body.session_id}"
+    stored = await redis.get(otp_key)
+    if not stored or stored != body.otp:
+        attempts = await redis.incr(attempts_key)
+        if attempts > 5:
+            await redis.delete(otp_key)
+            audit_log(
+                AuditEvent(
+                    action="otp_locked",
+                    outcome="failure",
+                    details="max_attempts_exceeded",
+                    ip=ip,
+                    user_agent=user_agent,
+                )
+            )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Too many attempts. OTP expired.",
+            )
+        await redis.expire(attempts_key, 600)
+        audit_log(
+            AuditEvent(
+                action="otp_failed",
+                outcome="failure",
+                details="invalid_otp",
+                ip=ip,
+                user_agent=user_agent,
+            )
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OTP.",
+        )
+    await redis.delete(otp_key)
+    await redis.delete(attempts_key)
+    try:
+        user_id = UUID(body.user_id)
+        tenant_id = UUID(body.tenant_id)
+    except (ValueError, TypeError):
+        raise invalid_credentials()
+    await set_request_tenant_id(session, tenant_id)
+    user_svc = UserService(session)
+    user = await user_svc.get_by_id(user_id, tenant_id)
+    if not user or not user.is_active:
+        raise invalid_credentials()
+    audit_log(
+        AuditEvent(
+            action="otp_verified",
+            outcome="success",
+            actor_id=user.id,
+            tenant_id=user.tenant_id,
+            ip=ip,
+            user_agent=user_agent,
+        )
+    )
     device_type = device_type_from_user_agent(user_agent)
     session_id = secrets.token_urlsafe(32)
     await user_svc.set_device_session(user.id, user.tenant_id, device_type, session_id)
@@ -524,6 +685,28 @@ async def me(
 ) -> UserMe:
     """Return current authenticated user (tenant_id, tenant/branch names included)."""
     return await _build_user_me(session, current_user)
+
+
+@router.patch("/me/otp-preference", response_model=MessageResponse)
+async def update_otp_preference(
+    body: OTPPreferenceBody,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> MessageResponse:
+    """Allow the logged-in user to enable or disable their own 2FA OTP requirement."""
+    await set_request_tenant_id(session, current_user.tenant_id)
+    user_svc = UserService(session)
+    await user_svc.update_otp_preference(current_user.id, current_user.tenant_id, body.enabled)
+    action = "enabled" if body.enabled else "disabled"
+    audit_log(
+        AuditEvent(
+            action=f"otp_{action}",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+        )
+    )
+    return MessageResponse(message=f"Two-factor authentication {action}")
 
 
 @router.post("/register", response_model=UserMe)

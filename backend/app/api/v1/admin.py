@@ -734,6 +734,28 @@ async def update_tenant(
     return tenant_response
 
 
+@router.patch("/tenants/{tenant_id}/otp", response_model=MessageResponse)
+async def toggle_tenant_otp(
+    tenant_id: UUID,
+    body: dict,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    _superuser: CurrentSuperuser,
+) -> MessageResponse:
+    """Enable or disable OTP 2FA for a tenant. Pass {\"enabled\": true|false}. Superuser only."""
+    enabled = body.get("enabled")
+    if not isinstance(enabled, bool):
+        raise BadRequestError(detail="Body must be {\"enabled\": true} or {\"enabled\": false}")
+    tenant = await session.get(TenantModel, tenant_id)
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found",
+        )
+    tenant.otp_enabled = enabled
+    await session.commit()
+    return MessageResponse(message=f"OTP {'enabled' if enabled else 'disabled'} for tenant")
+
+
 @router.get("/tenants/{tenant_id}/users", response_model=UsersListResponse)
 async def list_tenant_users(
     tenant_id: UUID,

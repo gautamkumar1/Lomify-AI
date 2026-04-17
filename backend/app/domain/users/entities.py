@@ -13,6 +13,7 @@ class User:
         is_superuser: bool,
         created_at: datetime | None = None,
         *,
+        otp_enabled: bool = False,
         current_desktop_session_id: str | None = None,
         current_mobile_session_id: str | None = None,
     ) -> None:
@@ -23,6 +24,7 @@ class User:
         self.is_active = is_active
         self.is_superuser = is_superuser
         self.created_at = created_at
+        self.otp_enabled = otp_enabled
         self.current_desktop_session_id = current_desktop_session_id
         self.current_mobile_session_id = current_mobile_session_id
 
@@ -37,6 +39,7 @@ class User:
             is_active=getattr(model, "is_active", True),
             is_superuser=getattr(model, "is_superuser", False),
             created_at=getattr(model, "created_at", None),
+            otp_enabled=getattr(model, "otp_enabled", False),
             current_desktop_session_id=getattr(model, "current_desktop_session_id", None),
             current_mobile_session_id=getattr(model, "current_mobile_session_id", None),
         )

@@ -188,6 +188,23 @@ export const apiSlice = createApi({
       }),
     }),
 
+    verifyOtp: builder.mutation({
+      query: (body) => ({
+        url: "/auth/verify-otp",
+        method: "POST",
+        body,
+      }),
+    }),
+
+    updateOtpPreference: builder.mutation({
+      query: (body) => ({
+        url: "/auth/me/otp-preference",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Auth"],
+    }),
+
     // ─── USAGE (customer) ─────────────────────────
 
     getMyUsage: builder.query({
@@ -465,6 +482,8 @@ export const {
   usePostSetPasswordMutation,
   usePostForgotPasswordMutation,
   usePostResetPasswordMutation,
+  useVerifyOtpMutation,
+  useUpdateOtpPreferenceMutation,
   useGetMyUsageQuery,
   useGetDashboardStatsQuery,
   useGetBranchDetailQuery,

@@ -69,3 +69,6 @@ class UserService:
 
     async def set_active(self, user_id: UUID, tenant_id: UUID, is_active: bool) -> None:
         await self._repo.set_active(user_id=user_id, tenant_id=tenant_id, is_active=is_active)
+
+    async def update_otp_preference(self, user_id: UUID, tenant_id: UUID, enabled: bool) -> None:
+        await self._repo.set_otp_enabled(user_id, tenant_id, enabled)

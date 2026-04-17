@@ -316,6 +316,26 @@ const EnglishTranslation = {
     resetPasswordActivating: 'Resetting password',
     backToSignIn: 'Back to sign in',
 
+    // OTP / 2FA login step
+    otp_step_tag: "Verification",
+    otp_step_title: "Check your email.",
+    otp_step_subtitle: "We sent a 6-digit code to your email address. Enter it below to continue.",
+    verification_code: "Verification code",
+    verify_code: "Verify code",
+    verifying: "Verifying",
+    sending: "Sending",
+    resend_code: "Resend OTP",
+    otp_back: "← Back to sign in",
+    otp_resend_cooldown: "Resend in {{seconds}}s",
+
+    // Settings — 2FA
+    settings2FATitle: "Two-Factor Authentication",
+    settings2FADescription: "Add an extra layer of security to your account. When enabled, a one-time code will be sent to your email each time you sign in.",
+    settings2FAEnabled: "Two-factor authentication is ON",
+    settings2FADisabled: "Two-factor authentication is OFF",
+    settings2FAEnabledHint: "A verification code will be required on every sign-in.",
+    settings2FADisabledHint: "Enable to require a verification code on each sign-in.",
+
     // Audit logs & admin charts
     action: 'Action',
     details: 'Details',

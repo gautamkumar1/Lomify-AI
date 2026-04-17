@@ -316,6 +316,26 @@ const SwedenTranslation = {
     resetPasswordActivating: "Återställer lösenord",
     backToSignIn: "Tillbaka till inloggning",
 
+    // OTP / 2FA login step
+    otp_step_tag: "Verifiering",
+    otp_step_title: "Kolla din e-post.",
+    otp_step_subtitle: "Vi skickade en 6-siffrig kod till din e-postadress. Ange den nedan för att fortsätta.",
+    verification_code: "Verifieringskod",
+    verify_code: "Verifiera kod",
+    verifying: "Verifierar",
+    sending: "Skickar",
+    resend_code: "Skicka ny OTP",
+    otp_back: "← Tillbaka till inloggning",
+    otp_resend_cooldown: "Skicka igen om {{seconds}}s",
+
+    // Settings — 2FA
+    settings2FATitle: "Tvåfaktorsautentisering",
+    settings2FADescription: "Lägg till ett extra säkerhetslager på ditt konto. När aktiverat skickas en engångskod till din e-post varje gång du loggar in.",
+    settings2FAEnabled: "Tvåfaktorsautentisering är PÅ",
+    settings2FADisabled: "Tvåfaktorsautentisering är AV",
+    settings2FAEnabledHint: "En verifieringskod krävs vid varje inloggning.",
+    settings2FADisabledHint: "Aktivera för att kräva en verifieringskod vid inloggning.",
+
     // Audit logs & admin charts
     action: "Åtgärd",
     details: "Detaljer",

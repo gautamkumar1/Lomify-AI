@@ -1,6 +1,6 @@
 from uuid import UUID, uuid4
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +29,10 @@ class TenantModel(Base, TimestampMixin):
         ForeignKey("branches.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
+    )
+
+    otp_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
 
     # Optional: for RLS, some setups use a single DB and tenant_id on rows
