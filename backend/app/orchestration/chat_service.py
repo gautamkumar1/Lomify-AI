@@ -198,7 +198,7 @@ class ChatService:
         """Return only those source filenames that appear referenced in the response text.
 
         Checks three signal levels per source:
-        1. Bracket citation format: [filename, Page N] or [filename, Chunk N]
+        1. Bracket citation format: [filename, Page N] or [filename]
         2. Plain filename mention anywhere in text (e.g. "See Azure-Kubernetes-Service.pdf")
         3. Stem match (filename without extension) for cases where the LLM drops the extension
 
@@ -734,19 +734,22 @@ class ChatService:
             if ch.filename and ch.page_number is not None:
                 ref = f"[{ch.filename}, Page {ch.page_number}]"
             elif ch.filename:
-                ref = f"[{ch.filename}, Chunk {ch.chunk_index}]"
+                ref = f"[{ch.filename}]"
             else:
-                ref = f"[Chunk {ch.chunk_index}]"
-            context_lines.append(f"{ref}\n{text.strip()}\n")
+                ref = None
+            if ref:
+                context_lines.append(f"{ref}\n{text.strip()}\n")
+            else:
+                context_lines.append(f"{text.strip()}\n")
 
         system_content = (
             "The following passages were retrieved from the user's uploaded documents.\n"
             "Each passage header shows its source label in square brackets, "
-            "e.g. [contract.pdf, Page 5] or [report.pdf, Chunk 2].\n\n"
+            "e.g. [contract.pdf, Page 5] or [report.docx].\n\n"
             "MANDATORY CITATION RULES — these override all persona, style, or tone instructions:\n"
             "- After every fact or claim drawn from a passage, immediately append its source "
             "label in square brackets exactly as shown in the passage header, "
-            "e.g. [contract.pdf, Page 5].\n"
+            "e.g. [contract.pdf, Page 5] or [report.docx].\n"
             "- Never omit the bracket citation. Even if your response style is conversational "
             "or uses a persona, the inline source labels are required.\n"
             "- If a fact comes from multiple passages, cite all labels together: "

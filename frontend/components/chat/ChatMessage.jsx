@@ -112,12 +112,12 @@ function InlineCode({ children }) {
 }
 
 // ─────────────────────────────────────────────
-// Inline citation badge  [filename, Page N]
+// Inline citation badge  [filename, Page N] or [filename]
 // ─────────────────────────────────────────────
 
-/** Matches citation brackets like [doc.pdf, Page 1] or [doc.pdf, Chunk 2] */
-const CITATION_SPLIT_RE = /(\[[^\[\]\n]+,\s*(?:Pages?|Chunk)[^\[\]\n]*\])/g
-const CITATION_TEST_RE  = /^\[[^\[\]\n]+,\s*(?:Pages?|Chunk)[^\[\]\n]*\]$/i
+/** Matches citation brackets like [doc.pdf, Page 1] or [doc.docx] (bare filename) */
+const CITATION_SPLIT_RE = /(\[[^\[\]\n]+\.(?:pdf|docx?|txt|xlsx?|pptx?|csv|md)(?:,\s*Pages?[^\[\]\n]*)?\])/gi
+const CITATION_TEST_RE  = /^\[[^\[\]\n]+\.(?:pdf|docx?|txt|xlsx?|pptx?|csv|md)(?:,\s*Pages?[^\[\]\n]*)?\]$/i
 
 function CitationBadge({ label }) {
   // label = inner text without brackets, e.g. "doc.pdf, Page 1"
