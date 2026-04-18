@@ -9,6 +9,7 @@ import { ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/landing-ui/button';
 import { ThemeToggle } from '@/components/landing-layout/theme-toggle';
+import { LomexAILogo } from '@/Icons/Icons';
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -73,6 +74,7 @@ const Navbar = () => {
         <div className="flex items-center justify-between py-3">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2">
+            <LomexAILogo size={28} />
             <span className="text-xl font-semibold tracking-tight select-none">
               Lomex <span className="text-primary/60">AI</span>
             </span>

@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svgjs="http://svgjs.dev/svgjs" width="23" height="22"><svg width="23" height="22" viewBox="0 0 23 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path id="SvgjsPath1002" fill-rule="evenodd" clip-rule="evenodd" d="M11.0229 -0.00390625C4.93808 -0.00390625 0.00295827 4.92882 1.32936e-06 11.0136C-0.00258697 16.3399 3.77474 20.7834 8.7976 21.8085V13.0176C8.7976 10.5323 10.8123 8.51758 13.2976 8.51758H21.7524C20.6239 3.63511 16.2492 -0.00390625 11.0229 -0.00390625ZM22.0235 11.5176H13.2976C12.4692 11.5176 11.7976 12.1892 11.7976 13.0176V22.0036C17.3502 21.6126 21.7692 17.1073 22.0235 11.5176Z" fill="#09090B"></path>
-</svg><style>@media (prefers-color-scheme: light) { :root { filter: none; } }
-@media (prefers-color-scheme: dark) { :root { filter: none; } }
-</style></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="7" fill="#0E0E0E"/>
+  <polygon points="10,6 22,6 26,10 26,22 22,26 10,26 6,22 6,10" fill="none" stroke="white" stroke-width="1.6" opacity="0.9"/>
+  <polygon points="16,10 21,15.5 16,21 11,15.5" fill="none" stroke="white" stroke-width="1.4" opacity="0.45"/>
+  <line x1="16" y1="6" x2="16" y2="11" stroke="white" stroke-width="2.2" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="16" cy="15.5" r="1.8" fill="white" opacity="0.85"/>
+</svg>

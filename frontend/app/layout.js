@@ -11,9 +11,9 @@ export default function RootLayout({ children }) {
       <head>
         <title>Lomex AI</title>
         <meta name="description" content="Lomex AI — Enterprise AI Platform" />
-        <link rel="icon" href="/favicon/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon/favicon.svg" type="image/svg+xml" />
         <link rel="icon" href="/favicon/favicon-96x96.png" type="image/png" sizes="96x96" />
+        <link rel="icon" href="/favicon/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/favicon/apple-touch-icon.png" />
         <link rel="manifest" href="/favicon/site.webmanifest" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -286,11 +286,9 @@ async def invite_user(
     )
     settings = get_settings()
     link = f"{settings.frontend_url.rstrip('/')}/accept-invite?token={raw}"
-    html = (
-        f"<p>You have been invited to join the platform.</p>"
-        f'<p><a href="{link}">Accept invitation</a></p>'
-    )
-    await send_email(to=body.email.lower().strip(), subject="You've been invited", html_body=html)
+    from app.core.email_templates import invite_email
+    subject, html = invite_email(link)
+    await send_email(to=body.email.lower().strip(), subject=subject, html_body=html)
     return MessageResponse(message="Invitation sent")
 
 

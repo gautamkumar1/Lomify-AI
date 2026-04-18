@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Facebook, Linkedin, Twitter } from 'lucide-react';
 
 import { Button } from '@/components/landing-ui/button';
+import { LomexAILogo } from '@/Icons/Icons';
 
 const navigation = [
   {
@@ -81,9 +82,12 @@ export const Footer = () => {
         {/* Bottom Section */}
         <div className="container py-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-medium">
-              © {new Date().getFullYear()} Lomex AI. All rights reserved.
-            </p>
+            <div className="flex items-center gap-2">
+              <LomexAILogo size={22} />
+              <p className="font-medium">
+                © {new Date().getFullYear()} Lomex AI. All rights reserved.
+              </p>
+            </div>
             <div className="flex items-center gap-6">
               {socialLinks.map((link) => (
                 <Link

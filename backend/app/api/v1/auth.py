@@ -336,11 +336,8 @@ async def login(
         await redis.setex(otp_key, 600, otp_code)
         await redis.setex(attempts_key, 600, 0)
         await redis.setex(resend_key, 30, "1")
-        subject = "Your login verification code"
-        html = (
-            f"<p>Your verification code is: <strong>{otp_code}</strong></p>"
-            f"<p>This code expires in 10 minutes.</p>"
-        )
+        from app.core.email_templates import otp_email
+        subject, html = otp_email(otp_code)
         await send_email(to=user.email, subject=subject, html_body=html)
         audit_log(
             AuditEvent(
@@ -832,11 +829,9 @@ async def forgot_password(
     reset_repo = PasswordResetTokenRepository(session)
     await reset_repo.create(user_id=user.id, token=raw, expires_at=expires_at)
     link = f"{settings.frontend_url.rstrip('/')}/reset-password?token={raw}"
-    html = (
-        f'<p>Reset your password using the link below.</p>'
-        f'<p><a href="{link}">Reset your password</a></p>'
-    )
-    await send_email(to=user.email, subject="Reset your password", html_body=html)
+    from app.core.email_templates import password_reset_email
+    subject, html = password_reset_email(link)
+    await send_email(to=user.email, subject=subject, html_body=html)
     return MessageResponse(
         message="If an account exists for this email, you will receive a reset link shortly.",
     )
