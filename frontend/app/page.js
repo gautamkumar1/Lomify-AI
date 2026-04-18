@@ -1,3 +1,4 @@
+import { LandingContentProvider } from '@/context/landingContentContext';
 import Navbar from '@/components/landing-layout/navbar';
 import { Footer } from '@/components/landing-layout/footer';
 import Hero from '@/components/landing-section/hero';
@@ -8,14 +9,16 @@ import { FAQ } from '@/components/landing-section/faq';
 
 export default function Home() {
   return (
-    <div className="landing-page">
-      <Navbar />
-      <div id="hero"><Hero /></div>
-      <div id="feature1"><Feature1 /></div>
-      <div id="feature3"><Feature3 /></div>
-      <div id="testimonials"><Testimonials /></div>
-      <div id="faq"><FAQ /></div>
-      <Footer />
-    </div>
+    <LandingContentProvider>
+      <div className="landing-page">
+        <Navbar />
+        <div id="hero"><Hero /></div>
+        <div id="feature1"><Feature1 /></div>
+        <div id="feature3"><Feature3 /></div>
+        <div id="testimonials"><Testimonials /></div>
+        <div id="faq"><FAQ /></div>
+        <Footer />
+      </div>
+    </LandingContentProvider>
   );
 }

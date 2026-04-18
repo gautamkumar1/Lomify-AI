@@ -1,75 +1,85 @@
+'use client';
 import Image from 'next/image';
 
 import { CircleDot, Diamond, Blend, ChartNoAxesColumn } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/landing-ui/tabs';
 import { cn } from '@/lib/utils';
+import { useCMS } from '@/context/landingContentContext';
 
-const FEATURES = [
-  {
-    title: 'AI Conversations',
-    description: 'Chat with AI trained on your company data.',
-    content: {
-      title: 'An AI assistant that actually knows your business.',
-      description:
-        'Ask questions, get answers, and automate workflows with an AI assistant trained on your company documents and data. No generic responses — only answers relevant to your organisation.',
-      image: '/images/homepage/features-tabs/1.webp',
-      className: 'md:[&_img]:translate-x-20 [&_img]:translate-x-5 ',
-    },
-    icon: CircleDot,
-  },
-  {
-    title: 'Smart Documents',
-    description: 'Upload and analyse documents in seconds.',
-    content: {
-      title: 'Turn any document into an interactive knowledge source.',
-      description:
-        'Drag and drop PDFs, Word files, or spreadsheets — Lomex AI extracts key information, answers questions, and surfaces insights from your content instantly.',
-      image: '/images/homepage/features-tabs/2.webp',
-    },
-    icon: Blend,
-  },
-  {
-    title: 'Team Memory',
-    description: 'AI that never forgets context.',
-    content: {
-      title: 'Every interaction builds on the last.',
-      description:
-        'Lomex AI remembers decisions, preferences, and context across your whole team — so you never have to repeat yourself and every conversation picks up where it left off.',
-      image: '/images/homepage/features-tabs/3.webp',
-    },
-    icon: Diamond,
-  },
-  {
-    title: 'Voice & Audio',
-    description: 'From speech to structured notes automatically.',
-    content: {
-      title: 'Record, transcribe, and act — hands-free.',
-      description:
-        'Upload audio files or record directly in the app. Lomex AI transcribes, summarises, and turns speech into structured notes and action items automatically.',
-      image: '/images/homepage/features-tabs/4.webp',
-    },
-    icon: ChartNoAxesColumn,
-  },
+const TAB_ICONS = [CircleDot, Blend, Diamond, ChartNoAxesColumn];
+const TAB_IMAGES = [
+  { image: '/images/homepage/features-tabs/1.webp', className: 'md:[&_img]:translate-x-20 [&_img]:translate-x-5' },
+  { image: '/images/homepage/features-tabs/2.webp', className: '' },
+  { image: '/images/homepage/features-tabs/3.webp', className: '' },
+  { image: '/images/homepage/features-tabs/4.webp', className: '' },
 ];
 
 export const Feature3 = () => {
+  const headline = useCMS('feature3', 'headline', 'en', 'Everything your team needs, in one platform');
+  const description = useCMS('feature3', 'description', 'en', 'Lomex AI brings together AI conversations, smart document handling, and persistent team memory into one powerful workspace — so your team can focus on outcomes, not tools.');
+
+  const tab1Title = useCMS('feature3', 'tab1_title', 'en', 'AI Conversations');
+  const tab1Desc = useCMS('feature3', 'tab1_desc', 'en', 'Chat with AI trained on your company data.');
+  const tab1ContentTitle = useCMS('feature3', 'tab1_content_title', 'en', 'An AI assistant that actually knows your business.');
+  const tab1ContentDesc = useCMS('feature3', 'tab1_content_desc', 'en', 'Ask questions, get answers, and automate workflows with an AI assistant trained on your company documents and data. No generic responses — only answers relevant to your organisation.');
+
+  const tab2Title = useCMS('feature3', 'tab2_title', 'en', 'Smart Documents');
+  const tab2Desc = useCMS('feature3', 'tab2_desc', 'en', 'Upload and analyse documents in seconds.');
+  const tab2ContentTitle = useCMS('feature3', 'tab2_content_title', 'en', 'Turn any document into an interactive knowledge source.');
+  const tab2ContentDesc = useCMS('feature3', 'tab2_content_desc', 'en', 'Drag and drop PDFs, Word files, or spreadsheets — Lomex AI extracts key information, answers questions, and surfaces insights from your content instantly.');
+
+  const tab3Title = useCMS('feature3', 'tab3_title', 'en', 'Team Memory');
+  const tab3Desc = useCMS('feature3', 'tab3_desc', 'en', 'AI that never forgets context.');
+  const tab3ContentTitle = useCMS('feature3', 'tab3_content_title', 'en', 'Every interaction builds on the last.');
+  const tab3ContentDesc = useCMS('feature3', 'tab3_content_desc', 'en', 'Lomex AI remembers decisions, preferences, and context across your whole team — so you never have to repeat yourself and every conversation picks up where it left off.');
+
+  const tab4Title = useCMS('feature3', 'tab4_title', 'en', 'Voice & Audio');
+  const tab4Desc = useCMS('feature3', 'tab4_desc', 'en', 'From speech to structured notes automatically.');
+  const tab4ContentTitle = useCMS('feature3', 'tab4_content_title', 'en', 'Record, transcribe, and act — hands-free.');
+  const tab4ContentDesc = useCMS('feature3', 'tab4_content_desc', 'en', 'Upload audio files or record directly in the app. Lomex AI transcribes, summarises, and turns speech into structured notes and action items automatically.');
+
+  const FEATURES = [
+    {
+      title: tab1Title,
+      description: tab1Desc,
+      content: { title: tab1ContentTitle, description: tab1ContentDesc, ...TAB_IMAGES[0] },
+      icon: TAB_ICONS[0],
+    },
+    {
+      title: tab2Title,
+      description: tab2Desc,
+      content: { title: tab2ContentTitle, description: tab2ContentDesc, ...TAB_IMAGES[1] },
+      icon: TAB_ICONS[1],
+    },
+    {
+      title: tab3Title,
+      description: tab3Desc,
+      content: { title: tab3ContentTitle, description: tab3ContentDesc, ...TAB_IMAGES[2] },
+      icon: TAB_ICONS[2],
+    },
+    {
+      title: tab4Title,
+      description: tab4Desc,
+      content: { title: tab4ContentTitle, description: tab4ContentDesc, ...TAB_IMAGES[3] },
+      icon: TAB_ICONS[3],
+    },
+  ];
+
   return (
     <section id="feature3" className="bg-mint-50 py-16 md:py-28 lg:py-32">
       <div className="container">
         <div className="flex flex-col gap-3 md:flex-row">
           <h2 className="flex-1 text-3xl font-semibold tracking-tight text-balance md:text-4xl lg:text-5xl">
-            Everything your team needs, in one platform
+            {headline}
           </h2>
           <p className="text-muted-foreground flex-1 text-lg font-medium md:max-w-md md:self-end">
-            Lomex AI brings together AI conversations, smart document handling,
-            and persistent team memory into one powerful workspace — so your
-            team can focus on outcomes, not tools.
+            {description}
           </p>
         </div>
 
         <Tabs
-          defaultValue={FEATURES[0].title}
+          defaultValue={tab1Title}
           orientation="vertical"
           className="mt-8 flex gap-4 max-lg:flex-col-reverse md:mt-12 lg:mt-20"
         >

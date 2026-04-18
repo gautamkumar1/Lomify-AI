@@ -1,22 +1,22 @@
+'use client';
 import { Bug, Bell, Sparkles } from 'lucide-react';
+import { useCMS } from '@/context/landingContentContext';
 
 export const Feature1 = () => {
+  const headline = useCMS('feature1', 'headline', 'en', 'Built for teams that want to work smarter');
+  const description = useCMS('feature1', 'description', 'en', 'Lomex AI combines intelligent automation with seamless collaboration tools — so your team spends less time on repetitive work and more time creating real value.');
+  const stat1Value = useCMS('feature1', 'stat1_value', 'en', '3x');
+  const stat1Label = useCMS('feature1', 'stat1_label', 'en', 'Faster task completion');
+  const stat2Value = useCMS('feature1', 'stat2_value', 'en', '85%');
+  const stat2Label = useCMS('feature1', 'stat2_label', 'en', 'Time saved on routine work');
+  const stat3Value = useCMS('feature1', 'stat3_value', 'en', '24/7');
+  const stat3Label = useCMS('feature1', 'stat3_label', 'en', 'AI always available');
+  const footnote = useCMS('feature1', 'footnote', 'en', '*based on average feedback across all active teams');
+
   const ITEMS = [
-    {
-      value: '3x',
-      label: 'Faster task completion',
-      icon: Sparkles,
-    },
-    {
-      value: '85%',
-      label: 'Time saved on routine work',
-      icon: Bug,
-    },
-    {
-      value: '24/7',
-      label: 'AI always available',
-      icon: Bell,
-    },
+    { value: stat1Value, label: stat1Label, icon: Sparkles },
+    { value: stat2Value, label: stat2Label, icon: Bug },
+    { value: stat3Value, label: stat3Label, icon: Bell },
   ];
 
   return (
@@ -24,12 +24,10 @@ export const Feature1 = () => {
       <div className="container">
         <div className="flex flex-col gap-3 md:flex-row">
           <h2 className="flex-1 text-3xl leading-tight font-semibold tracking-tight text-balance md:text-4xl lg:text-5xl">
-            Built for teams that want to work smarter
+            {headline}
           </h2>
           <p className="text-muted-foreground flex-1 text-lg font-medium md:max-w-md md:self-end">
-            Lomex AI combines intelligent automation with seamless collaboration
-            tools — so your team spends less time on repetitive work and more
-            time creating real value.
+            {description}
           </p>
         </div>
 
@@ -55,7 +53,7 @@ export const Feature1 = () => {
         </div>
 
         <div className="text-muted-foreground mt-6 text-end text-sm">
-          *based on average feedback across all active teams
+          {footnote}
         </div>
       </div>
     </section>

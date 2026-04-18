@@ -22,56 +22,54 @@ import {
   CarouselApi,
 } from '@/components/landing-ui/carousel';
 import { cn } from '@/lib/utils';
+import { useCMS } from '@/context/landingContentContext';
 
-const TESTIMONIALS = [
-  {
-    quote:
-      'Lomex AI has completely changed how our team handles information. We spend half the time finding answers now.',
-    author: 'Anna Lindström, Project Manager',
-    company: 'Nordic Solutions AB',
-    image: '/images/homepage/testimonials/amy-chase.webp',
-    className: 'object-top',
-  },
-  {
-    quote:
-      'The document analysis alone is worth it. What used to take our team hours now takes minutes.',
-    author: 'Erik Björk & Sara Hansson, Founders',
-    company: 'Norr Ventures',
-    image: '/images/homepage/testimonials/victoria-smith.webp',
-  },
-  {
-    quote:
-      'Having an AI that actually remembers our previous conversations and decisions is a genuine game-changer.',
-    author: 'Sara Hansson, Lead Engineer',
-    company: 'Norr Ventures',
-    image: '/images/homepage/testimonials/kevin-yam.webp',
-    className: 'object-top',
-  },
-  {
-    quote:
-      'We onboarded our whole team in an afternoon. The interface is clean, fast, and just works.',
-    author: 'Magnus Eriksson, Operations',
-    company: 'Norrland Tech',
-    image: '/images/homepage/testimonials/kundo-marta.webp',
-    className: 'object-top',
-  },
-  {
-    quote:
-      'Lomex AI gives our consultants instant access to the right information, right when they need it.',
-    author: 'Lena Bergström, Managing Director',
-    company: 'Arctic Consulting Group',
-    image: '/images/homepage/testimonials/jonas-kotara.webp',
-    className: 'object-top',
-  },
+const TESTIMONIAL_IMAGES = [
+  { image: '/images/homepage/testimonials/amy-chase.webp', className: 'object-top' },
+  { image: '/images/homepage/testimonials/victoria-smith.webp', className: '' },
+  { image: '/images/homepage/testimonials/kevin-yam.webp', className: 'object-top' },
+  { image: '/images/homepage/testimonials/kundo-marta.webp', className: 'object-top' },
+  { image: '/images/homepage/testimonials/jonas-kotara.webp', className: 'object-top' },
 ];
 
 export default function Testimonials() {
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
 
+  const headline = useCMS('testimonials', 'headline', 'en', 'Trusted by teams across Sweden');
+  const description = useCMS('testimonials', 'description', 'en', 'Lomex AI is trusted by teams across Sweden and beyond — helping organisations work smarter, move faster, and get more done with the power of AI.');
+  const ctaButton = useCMS('testimonials', 'cta_button', 'en', 'Get in touch with us');
+
+  const t1Quote = useCMS('testimonials', 't1_quote', 'en', 'Lomex AI has completely changed how our team handles information. We spend half the time finding answers now.');
+  const t1Author = useCMS('testimonials', 't1_author', 'en', 'Anna Lindström, Project Manager');
+  const t1Company = useCMS('testimonials', 't1_company', 'en', 'Nordic Solutions AB');
+
+  const t2Quote = useCMS('testimonials', 't2_quote', 'en', 'The document analysis alone is worth it. What used to take our team hours now takes minutes.');
+  const t2Author = useCMS('testimonials', 't2_author', 'en', 'Erik Björk & Sara Hansson, Founders');
+  const t2Company = useCMS('testimonials', 't2_company', 'en', 'Norr Ventures');
+
+  const t3Quote = useCMS('testimonials', 't3_quote', 'en', 'Having an AI that actually remembers our previous conversations and decisions is a genuine game-changer.');
+  const t3Author = useCMS('testimonials', 't3_author', 'en', 'Sara Hansson, Lead Engineer');
+  const t3Company = useCMS('testimonials', 't3_company', 'en', 'Norr Ventures');
+
+  const t4Quote = useCMS('testimonials', 't4_quote', 'en', 'We onboarded our whole team in an afternoon. The interface is clean, fast, and just works.');
+  const t4Author = useCMS('testimonials', 't4_author', 'en', 'Magnus Eriksson, Operations');
+  const t4Company = useCMS('testimonials', 't4_company', 'en', 'Norrland Tech');
+
+  const t5Quote = useCMS('testimonials', 't5_quote', 'en', 'Lomex AI gives our consultants instant access to the right information, right when they need it.');
+  const t5Author = useCMS('testimonials', 't5_author', 'en', 'Lena Bergström, Managing Director');
+  const t5Company = useCMS('testimonials', 't5_company', 'en', 'Arctic Consulting Group');
+
+  const TESTIMONIALS = [
+    { quote: t1Quote, author: t1Author, company: t1Company, ...TESTIMONIAL_IMAGES[0] },
+    { quote: t2Quote, author: t2Author, company: t2Company, ...TESTIMONIAL_IMAGES[1] },
+    { quote: t3Quote, author: t3Author, company: t3Company, ...TESTIMONIAL_IMAGES[2] },
+    { quote: t4Quote, author: t4Author, company: t4Company, ...TESTIMONIAL_IMAGES[3] },
+    { quote: t5Quote, author: t5Author, company: t5Company, ...TESTIMONIAL_IMAGES[4] },
+  ];
+
   useEffect(() => {
     if (!api) return;
-
     api.on('select', () => {
       setCurrent(api.selectedScrollSnap());
     });
@@ -82,19 +80,15 @@ export default function Testimonials() {
       <div className="container">
         <div className="flex flex-col gap-3 md:flex-row">
           <h2 className="flex-1 text-3xl font-semibold tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-6xl">
-            Trusted by
-            <br />
-            teams across Sweden
+            {headline}
           </h2>
           <div className="flex flex-1 flex-col items-start gap-3 md:max-w-md md:self-end">
             <p className="text-lg font-medium text-gray-700 dark:text-gray-300">
-              Lomex AI is trusted by teams across Sweden and beyond — helping
-              organisations work smarter, move faster, and get more done with
-              the power of AI.
+              {description}
             </p>
             <Button asChild variant="outline" className="group">
               <Link href="/contact">
-                Get in touch with us
+                {ctaButton}
                 <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" />
               </Link>
             </Button>
@@ -103,10 +97,7 @@ export default function Testimonials() {
 
         <div className="mt-8 md:mt-12 lg:mt-20">
           <Carousel
-            opts={{
-              align: 'start',
-              loop: true,
-            }}
+            opts={{ align: 'start', loop: true }}
             setApi={setApi}
             className="w-full"
           >
@@ -125,11 +116,7 @@ export default function Testimonials() {
                       }`}
                     >
                       <CardHeader className="p-0">
-                        <div
-                          className={cn(
-                            'relative aspect-[4/3.3] w-full bg-emerald-600/20',
-                          )}
-                        >
+                        <div className={cn('relative aspect-[4/3.3] w-full bg-emerald-600/20')}>
                           <div className="absolute inset-0">
                             <Image
                               src={testimonial.image}
@@ -179,7 +166,6 @@ export default function Testimonials() {
                     />
                   ))}
                 </div>
-
                 <div className="flex gap-2">
                   <CarouselPrevious className="bg-background/40 hover:bg-background/60 static size-11 translate-y-0 [&>svg]:size-6" />
                   <CarouselNext className="bg-background/40 hover:bg-background/60 static size-11 translate-y-0 [&>svg]:size-6" />

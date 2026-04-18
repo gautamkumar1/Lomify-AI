@@ -1,67 +1,54 @@
+'use client';
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from '../landing-ui/accordion';
-
-const leftQuestions = [
-  {
-    question: 'What is Lomex AI?',
-    answer:
-      'Lomex AI is an intelligent enterprise platform that brings together AI chat, document analysis, voice transcription, and team memory in one workspace. It helps teams work faster by automating routine tasks and surfacing the right information at the right time.',
-  },
-  {
-    question: 'Who is Lomex AI built for?',
-    answer:
-      'Lomex AI is designed for teams and organisations that handle large volumes of information — consulting firms, legal teams, healthcare providers, and any business that wants to harness AI without complexity.',
-  },
-  {
-    question: 'How does the AI learn about my business?',
-    answer:
-      'You can upload your company documents, manuals, and data directly into Lomex AI. The platform indexes your content so the AI can answer questions and assist your team based on your specific knowledge base.',
-  },
-  {
-    question: 'Is there a free trial available?',
-    answer:
-      'Yes. We offer a trial period so you can explore the platform and see the value before committing. Click "Get started" to create your account and begin your trial immediately.',
-  },
-  {
-    question: 'How do I get started?',
-    answer:
-      'Simply click "Get started" and create your account. Our onboarding guide walks you through connecting your documents, setting up your team, and running your first AI query in minutes.',
-  },
-];
-
-const rightQuestions = [
-  {
-    question: 'What languages does Lomex AI support?',
-    answer:
-      'Lomex AI supports both Swedish and English, with more languages planned. The platform is designed with Nordic businesses in mind and is fully localised for Swedish users.',
-  },
-  {
-    question: 'Can multiple team members use the platform?',
-    answer:
-      'Yes. Lomex AI is built for teams. You can invite colleagues, manage roles and permissions, and collaborate on shared documents and AI conversations within your workspace.',
-  },
-  {
-    question: 'How secure is my data?',
-    answer:
-      'Security is a top priority. All data is encrypted in transit and at rest. We operate on secure, EU-based infrastructure and apply strict access controls to protect your information.',
-  },
-  {
-    question: 'Does Lomex AI use my data to train shared AI models?',
-    answer:
-      'No. Your data is private to your organisation and is never used to train shared AI models. We maintain strict data isolation between all customers.',
-  },
-];
+import { useCMS } from '@/context/landingContentContext';
 
 export const FAQ = () => {
+  const headline = useCMS('faq_widget', 'headline', 'en', 'Frequently Asked Questions');
+
+  const q1 = useCMS('faq_widget', 'q1', 'en', 'What is Lomex AI?');
+  const a1 = useCMS('faq_widget', 'a1', 'en', 'Lomex AI is an intelligent enterprise platform that brings together AI chat, document analysis, voice transcription, and team memory in one workspace.');
+  const q2 = useCMS('faq_widget', 'q2', 'en', 'Who is Lomex AI built for?');
+  const a2 = useCMS('faq_widget', 'a2', 'en', 'Lomex AI is designed for teams and organisations that handle large volumes of information.');
+  const q3 = useCMS('faq_widget', 'q3', 'en', 'How does the AI learn about my business?');
+  const a3 = useCMS('faq_widget', 'a3', 'en', 'You can upload your company documents, manuals, and data directly into Lomex AI.');
+  const q4 = useCMS('faq_widget', 'q4', 'en', 'Is there a free trial available?');
+  const a4 = useCMS('faq_widget', 'a4', 'en', 'Yes. We offer a trial period so you can explore the platform and see the value before committing.');
+  const q5 = useCMS('faq_widget', 'q5', 'en', 'How do I get started?');
+  const a5 = useCMS('faq_widget', 'a5', 'en', 'Simply click Get started and create your account.');
+  const q6 = useCMS('faq_widget', 'q6', 'en', 'What languages does Lomex AI support?');
+  const a6 = useCMS('faq_widget', 'a6', 'en', 'Lomex AI supports both Swedish and English, with more languages planned.');
+  const q7 = useCMS('faq_widget', 'q7', 'en', 'Can multiple team members use the platform?');
+  const a7 = useCMS('faq_widget', 'a7', 'en', 'Yes. Lomex AI is built for teams. You can invite colleagues and manage roles and permissions.');
+  const q8 = useCMS('faq_widget', 'q8', 'en', 'How secure is my data?');
+  const a8 = useCMS('faq_widget', 'a8', 'en', 'Security is a top priority. All data is encrypted in transit and at rest.');
+  const q9 = useCMS('faq_widget', 'q9', 'en', 'Does Lomex AI use my data to train shared AI models?');
+  const a9 = useCMS('faq_widget', 'a9', 'en', 'No. Your data is private to your organisation and is never used to train shared AI models.');
+
+  const leftQuestions = [
+    { question: q1, answer: a1 },
+    { question: q2, answer: a2 },
+    { question: q3, answer: a3 },
+    { question: q4, answer: a4 },
+    { question: q5, answer: a5 },
+  ];
+
+  const rightQuestions = [
+    { question: q6, answer: a6 },
+    { question: q7, answer: a7 },
+    { question: q8, answer: a8 },
+    { question: q9, answer: a9 },
+  ];
+
   return (
     <section className={'pb-16 md:pb-28 lg:pb-32'}>
       <div className="container mx-auto lg:max-w-5xl">
         <h2 className="text-center text-2xl font-semibold tracking-tight lg:text-3xl">
-          Frequently Asked Questions
+          {headline}
         </h2>
 
         <div className="mt-6 grid gap-x-12 md:mt-10 md:grid-cols-2 lg:mt-14">

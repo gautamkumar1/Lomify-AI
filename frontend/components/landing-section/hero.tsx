@@ -20,29 +20,9 @@ import {
 } from '@/components/landing-ui/carousel';
 import type { CarouselApi } from '@/components/landing-ui/carousel';
 import { cn } from '@/lib/utils';
+import { useCMS } from '@/context/landingContentContext';
 
-const features = [
-  {
-    title: 'AI Conversations',
-    description: 'Chat with AI trained on your company data and documents.',
-    icon: CircleDot,
-  },
-  {
-    title: 'Smart Documents',
-    description: 'Upload, search, and analyse documents instantly.',
-    icon: Diamond,
-  },
-  {
-    title: 'Team Memory',
-    description: 'AI that remembers context across your entire team.',
-    icon: Blend,
-  },
-  {
-    title: 'Voice & Audio',
-    description: 'Transcribe, summarise, and act on voice inputs.',
-    icon: ChartNoAxesColumn,
-  },
-];
+const FEATURE_ICONS = [CircleDot, Diamond, Blend, ChartNoAxesColumn];
 
 const SLIDES = [
   { image: '/images/homepage/hero.webp', label: 'Kanban' },
@@ -54,11 +34,35 @@ const Hero = () => {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [api, setApi] = useState<CarouselApi>();
 
-  useEffect(() => {
-    if (!api) {
-      return;
-    }
+  const headline = useCMS('hero', 'headline', 'en', 'Your team, powered by AI');
+  const subheadline = useCMS('hero', 'subheadline', 'en', 'Lomex AI is the intelligent workspace for AI chat, smart documents, and team memory.');
+  const ctaButton = useCMS('hero', 'cta_button', 'en', 'Get started');
 
+  const featureKeys = [
+    { titleKey: 'feature1_title', descKey: 'feature1_desc', defaultTitle: 'AI Conversations', defaultDesc: 'Chat with AI trained on your company data and documents.' },
+    { titleKey: 'feature2_title', descKey: 'feature2_desc', defaultTitle: 'Smart Documents', defaultDesc: 'Upload, search, and analyse documents instantly.' },
+    { titleKey: 'feature3_title', descKey: 'feature3_desc', defaultTitle: 'Team Memory', defaultDesc: 'AI that remembers context across your entire team.' },
+    { titleKey: 'feature4_title', descKey: 'feature4_desc', defaultTitle: 'Voice & Audio', defaultDesc: 'Transcribe, summarise, and act on voice inputs.' },
+  ];
+
+  const f1Title = useCMS('hero', 'feature1_title', 'en', featureKeys[0].defaultTitle);
+  const f1Desc = useCMS('hero', 'feature1_desc', 'en', featureKeys[0].defaultDesc);
+  const f2Title = useCMS('hero', 'feature2_title', 'en', featureKeys[1].defaultTitle);
+  const f2Desc = useCMS('hero', 'feature2_desc', 'en', featureKeys[1].defaultDesc);
+  const f3Title = useCMS('hero', 'feature3_title', 'en', featureKeys[2].defaultTitle);
+  const f3Desc = useCMS('hero', 'feature3_desc', 'en', featureKeys[2].defaultDesc);
+  const f4Title = useCMS('hero', 'feature4_title', 'en', featureKeys[3].defaultTitle);
+  const f4Desc = useCMS('hero', 'feature4_desc', 'en', featureKeys[3].defaultDesc);
+
+  const features = [
+    { title: f1Title, description: f1Desc, icon: FEATURE_ICONS[0] },
+    { title: f2Title, description: f2Desc, icon: FEATURE_ICONS[1] },
+    { title: f3Title, description: f3Desc, icon: FEATURE_ICONS[2] },
+    { title: f4Title, description: f4Desc, icon: FEATURE_ICONS[3] },
+  ];
+
+  useEffect(() => {
+    if (!api) return;
     api.on('select', () => {
       setCurrentSlide(api.selectedScrollSnap());
     });
@@ -73,12 +77,11 @@ const Hero = () => {
         <div className="space-y-8 lg:space-y-12">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl lg:text-6xl">
-              Your team, powered by AI
+              {headline}
             </h1>
 
             <p className="text-sand-700 font-inter-tight mt-3 text-3xl leading-13 font-medium md:text-4xl lg:text-5xl">
-              Lomex AI is the intelligent workspace for AI chat, smart
-              documents, and team memory.
+              {subheadline}
             </p>
           </div>
 
@@ -106,8 +109,8 @@ const Hero = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
-            <Button asChild aria-label="Get started">
-              <Link href="/register">Get started</Link>
+            <Button asChild aria-label={ctaButton}>
+              <Link href="/register">{ctaButton}</Link>
             </Button>
           </div>
 
@@ -124,9 +127,7 @@ const Hero = () => {
           <Carousel
             className="size-full [&>div]:size-full"
             setApi={setApi}
-            opts={{
-              loop: true,
-            }}
+            opts={{ loop: true }}
             plugins={[Autoplay({ delay: 5000, stopOnInteraction: false })]}
           >
             <CarouselContent className="size-full">

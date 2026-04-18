@@ -6,7 +6,7 @@ import { useChat } from '@/lib/ChatContext'
 import {
   Brain, ChartColumn, FileText, MessageSquare,
   SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
-  Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music, BarChart3,
+  Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music, BarChart3, Globe,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LomexAILogo } from '@/Icons/Icons'
@@ -159,6 +159,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     { href: '/admin/tenants', icon: Users, label: t('tenants') || 'Tenants' },
     { href: '/admin/logs', icon: ScrollText, label: t('auditLogs') || 'Audit Logs' },
     { href: '/admin/token-usage', icon: BarChart3, label: t('tokenUsage') || 'Token Usage' },
+    { href: '/admin/landing', icon: Globe, label: 'Landing CMS' },
   ]
 
   const renderNav = (isMobile = false) => {
