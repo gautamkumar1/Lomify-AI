@@ -6,10 +6,25 @@ import Sidebar from './Sidebar'
 import ProtectedRoute from '../auth/ProtectedRoute'
 import { Menu } from 'lucide-react'
 
+const SIDEBAR_KEY = 'sidebar-collapsed'
+
+function readCollapsed() {
+  if (typeof window === 'undefined') return false
+  try { return localStorage.getItem(SIDEBAR_KEY) === 'true' } catch { return false }
+}
+
 export default function AppShell({ children }) {
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(readCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const handleToggle = useCallback(() => setCollapsed(c => !c), [])
+
+  const handleToggle = useCallback(() => {
+    setCollapsed(c => {
+      const next = !c
+      try { localStorage.setItem(SIDEBAR_KEY, String(next)) } catch {}
+      return next
+    })
+  }, [])
+
   const handleMobileClose = useCallback(() => setMobileOpen(false), [])
 
   return (

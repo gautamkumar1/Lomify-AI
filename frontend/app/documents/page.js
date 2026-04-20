@@ -179,9 +179,9 @@ export default function DocumentsPage() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                   className="
-                    flex items-center gap-2 bg-orange-500 dark:bg-orange-500 text-white
+                    flex items-center gap-2 bg-zinc-700 dark:bg-zinc-700 text-white
                     text-[13px] font-semibold px-4 py-2 rounded-xl
-                    hover:bg-orange-600 dark:hover:bg-orange-600
+                    hover:bg-zinc-800 dark:hover:bg-zinc-800
                     transition-colors duration-150 shadow-sm shrink-0
                   "
                 >
@@ -203,8 +203,8 @@ export default function DocumentsPage() {
                     w-full pl-10 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700/70 rounded-xl
                     text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-white/[0.03]
                     placeholder-zinc-400 dark:placeholder-zinc-600
-                    focus:outline-none focus:ring-2 focus:ring-orange-200 dark:focus:ring-orange-900/40
-                    focus:border-orange-300 dark:focus:border-orange-800
+                    focus:outline-none focus:ring-2 focus:ring-zinc-300 dark:focus:ring-zinc-800/40
+                    focus:border-zinc-400 dark:focus:border-zinc-700
                     transition-all duration-200
                   "
                 />
@@ -222,7 +222,7 @@ export default function DocumentsPage() {
                       whileTap={{ scale: 0.97 }}
                       className={`px-3 py-1.5 rounded-lg border text-[12px] font-semibold transition-all duration-150 ${
                         isActive
-                          ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
+                          ? 'bg-zinc-700 text-white border-zinc-700 shadow-sm'
                           : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50 hover:text-zinc-800 dark:bg-white/[0.03] dark:text-zinc-400 dark:border-zinc-700/70 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200'
                       }`}
                     >

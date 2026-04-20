@@ -150,11 +150,11 @@ const SECTIONS = [
 ]
 
 const COLORS = {
-  orange: { pill: 'bg-orange-100 dark:bg-orange-950/30 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/50', icon: 'text-orange-500', header: 'bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800/40' },
+  orange: { pill: 'bg-zinc-200 dark:bg-zinc-900/30 text-zinc-600 dark:text-zinc-400 border-zinc-300 dark:border-zinc-700/50', icon: 'text-zinc-700', header: 'bg-zinc-100 dark:bg-zinc-900/20 border-zinc-300 dark:border-zinc-700/40' },
   blue:   { pill: 'bg-blue-100 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/50',   icon: 'text-blue-500',   header: 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800/40' },
   purple: { pill: 'bg-purple-100 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/50', icon: 'text-purple-500', header: 'bg-purple-50 dark:bg-purple-950/20 border-purple-200 dark:border-purple-800/40' },
   green:  { pill: 'bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50', icon: 'text-emerald-500', header: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40' },
-  yellow: { pill: 'bg-amber-100 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50', icon: 'text-amber-500', header: 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40' },
+  yellow: { pill: 'bg-zinc-200 dark:bg-zinc-900/30 text-zinc-600 dark:text-zinc-400 border-zinc-300 dark:border-zinc-700/50', icon: 'text-zinc-700', header: 'bg-zinc-100 dark:bg-zinc-900/20 border-zinc-300 dark:border-zinc-700/40' },
   zinc:   { pill: 'bg-zinc-100 dark:bg-zinc-800/50 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700', icon: 'text-zinc-500', header: 'bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-700' },
   indigo: { pill: 'bg-indigo-100 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/50', icon: 'text-indigo-500', header: 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/40' },
   rose:   { pill: 'bg-rose-100 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50',   icon: 'text-rose-500',   header: 'bg-rose-50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/40' },
@@ -175,11 +175,11 @@ function FieldRow({ label, type, enValue, svValue, onChangeEn, onChangeSv, isEmp
   const inputCls = 'w-full text-sm bg-transparent text-zinc-900 dark:text-zinc-100 placeholder-zinc-300 dark:placeholder-zinc-600 focus:outline-none leading-relaxed'
 
   return (
-    <div className={`rounded-lg border overflow-hidden ${isEmpty ? 'border-amber-300 dark:border-amber-700/50' : 'border-zinc-200 dark:border-zinc-800'}`}>
+    <div className={`rounded-lg border overflow-hidden ${isEmpty ? 'border-zinc-400 dark:border-zinc-600/50' : 'border-zinc-200 dark:border-zinc-800'}`}>
       {/* Field label */}
       <div className="flex items-center justify-between px-3 py-1.5 bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800">
         <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">{label}</span>
-        {isEmpty && <span className="text-[9px] font-semibold text-amber-500 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">empty</span>}
+        {isEmpty && <span className="text-[9px] font-semibold text-zinc-700 bg-zinc-100 dark:bg-zinc-900/40 px-1.5 py-0.5 rounded-full border border-zinc-300 dark:border-zinc-700">empty</span>}
       </div>
       {/* EN / SV side by side */}
       <div className="grid grid-cols-2 divide-x divide-zinc-200 dark:divide-zinc-800">
@@ -296,7 +296,7 @@ export default function LandingCMSPage() {
                 <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? '' : 'text-zinc-400'}`} strokeWidth={1.8} />
                 {s.label}
                 {empty > 0 && !loading && (
-                  <span className="ml-0.5 text-[9px] font-bold bg-amber-400/20 text-amber-600 dark:text-amber-400 px-1 rounded-full">{empty}</span>
+                  <span className="ml-0.5 text-[9px] font-bold bg-zinc-500/20 text-zinc-800 dark:text-zinc-500 px-1 rounded-full">{empty}</span>
                 )}
               </button>
             )
@@ -344,7 +344,7 @@ export default function LandingCMSPage() {
                   <button
                     onClick={() => handleSave(activeId)}
                     disabled={loading || status === 'saving'}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-800 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                   >
                     {status === 'saving' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     Save
@@ -399,7 +399,7 @@ export default function LandingCMSPage() {
                   <button
                     onClick={() => handleSave(activeId)}
                     disabled={status === 'saving'}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-800 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                   >
                     {status === 'saving' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     Save {active.label}

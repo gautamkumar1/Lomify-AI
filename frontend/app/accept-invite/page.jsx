@@ -74,7 +74,7 @@ function AcceptInviteContent() {
               </p>
 
               {!token && (
-                <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
+                <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-500">
                   {t("invite_invalid")}
                 </p>
               )}
@@ -86,7 +86,7 @@ function AcceptInviteContent() {
               )}
 
               {token && !isFetching && isError && (
-                <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
+                <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-500">
                   {t("invite_invalid")}
                 </p>
               )}

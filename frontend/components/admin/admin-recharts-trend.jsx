@@ -26,7 +26,7 @@ export function UsersTrendArea({ usersByMonth = [] }) {
     [usersByMonth]
   )
 
-  const stroke = '#ea580c'
+  const stroke = '#71717a'
   const fill = dark ? 'rgba(234, 88, 12, 0.25)' : 'rgba(234, 88, 12, 0.15)'
 
   if (!data.length) {

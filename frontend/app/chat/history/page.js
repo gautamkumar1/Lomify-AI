@@ -67,82 +67,74 @@ const SORT_OPTIONS = ['Newest', 'Oldest', 'Most messages']
 const MSG_FILTERS  = ['Any length', 'Short (< 5)', 'Long (≥ 5)']
 
 // ─────────────────────────────────────────────
-// ChatCard
+// ChatCard — flat table-row style
 // ─────────────────────────────────────────────
 function ChatCard({ session, isActive, onOpen, onDelete, onPin, compact, selected, onSelect, bulkMode }) {
   return (
     <div
       onClick={() => bulkMode ? onSelect(session.id) : onOpen()}
       className={`
-        group relative flex items-start gap-3 px-4 cursor-pointer
-        rounded-xl border transition-all duration-150
-        ${compact ? 'py-2.5' : 'py-3.5'}
+        group relative flex items-center gap-3 px-4 cursor-pointer
+        ${compact ? 'py-2.5' : 'py-3'}
+        transition-colors duration-150
         ${selected
-          ? 'border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/25 ring-1 ring-orange-200 dark:ring-orange-800/60'
+          ? 'bg-zinc-100 dark:bg-zinc-800/60'
           : isActive
-            ? 'border-orange-300 dark:border-orange-800 bg-orange-500/10 dark:bg-orange-950/30 shadow-sm'
-            : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-600 hover:shadow-sm'
+            ? 'bg-zinc-50 dark:bg-zinc-800/40'
+            : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/30'
         }
       `}
     >
+      {/* Bulk checkbox */}
+      {bulkMode && (
+        <div className="shrink-0">
+          {selected
+            ? <CheckSquare className="w-4 h-4 text-zinc-600 dark:text-zinc-400" strokeWidth={2} />
+            : <Square className="w-4 h-4 text-zinc-300 dark:text-zinc-600" strokeWidth={2} />
+          }
+        </div>
+      )}
+
       {/* Icon */}
-      <div className={`
-        w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors duration-150
-        ${isActive
-          ? 'bg-white/10'
-          : 'bg-zinc-100 dark:bg-zinc-700 group-hover:bg-zinc-200 dark:group-hover:bg-zinc-600'
-        }
-      `}>
-          <MessageSquare
-            className={`w-[15px] h-[15px] ${isActive ? 'text-orange-600 dark:text-orange-400' : 'text-zinc-400 dark:text-zinc-500'}`}
-            strokeWidth={1.8}
-          />
+      <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-zinc-100 dark:bg-zinc-800 group-hover:bg-zinc-200 dark:group-hover:bg-zinc-700 transition-colors duration-150">
+        <MessageSquare className="w-[13px] h-[13px] text-zinc-400 dark:text-zinc-500" strokeWidth={1.8} />
       </div>
 
-      {/* Body */}
-      <div className="flex-1 min-w-0 pr-14">
-        <div className="flex items-start justify-between gap-2">
-          <p className={`text-[13px] font-semibold truncate ${isActive ? 'text-orange-700 dark:text-orange-300' : 'text-zinc-800 dark:text-zinc-200'}`}>
-            {session.pinned && <Star className="inline w-3 h-3 text-amber-400 mr-1 -mt-0.5" fill="currentColor" />}
+      {/* Title + preview */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+            {session.pinned && <Star className="inline w-3 h-3 text-zinc-500 mr-1 -mt-0.5" fill="currentColor" />}
             {session.title}
           </p>
-          <span className="text-[11px] shrink-0 tabular-nums text-zinc-400 dark:text-zinc-500">
+          <span className="text-[11.5px] tabular-nums text-zinc-400 dark:text-zinc-500 shrink-0">
             {timeAgo(session.lastMsgAt)}
           </span>
         </div>
-
         {!compact && (
-          <p className={`text-[12px] line-clamp-2 mt-0.5 leading-relaxed ${isActive ? 'text-zinc-600 dark:text-zinc-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
+          <p className="text-[12px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
             {session.preview.replace(/\*\*/g, '')}
           </p>
         )}
-
-        <div className="flex items-center gap-2 mt-1.5">
-          <span className={`
-            inline-flex items-center gap-1 text-[10.5px] font-medium px-1.5 py-0.5 rounded-md
-            ${isActive ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-zinc-100 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'}
-          `}>
-            <MessageSquare className="w-2.5 h-2.5" strokeWidth={2} />
-            {session.msgCount} messages
-          </span>
-        </div>
       </div>
 
-      {/* Action buttons (non-bulk) */}
+      {/* Message count badge */}
+      <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 tabular-nums">
+        <MessageSquare className="w-3 h-3" strokeWidth={1.8} />
+        {session.msgCount}
+      </span>
+
+      {/* Action buttons */}
       {!bulkMode && (
-        <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onPin(session.id) }}
-            className={`
-              w-6 h-6 flex items-center justify-center rounded-md transition-all
-              ${session.pinned
-                ? 'text-amber-400 bg-amber-50 dark:bg-amber-900/20'
-                : isActive
-                  ? 'text-zinc-400 hover:text-amber-400 hover:bg-white/10'
-                  : 'text-zinc-300 dark:text-zinc-600 hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20'
-              }
-            `}
+            className={`w-6 h-6 flex items-center justify-center rounded-md transition-all ${
+              session.pinned
+                ? 'text-zinc-500 dark:text-zinc-400'
+                : 'text-zinc-300 dark:text-zinc-600 hover:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+            }`}
             title={session.pinned ? 'Unpin' : 'Pin'}
           >
             <Star className="w-3.5 h-3.5" strokeWidth={1.8} fill={session.pinned ? 'currentColor' : 'none'} />
@@ -150,13 +142,7 @@ function ChatCard({ session, isActive, onOpen, onDelete, onPin, compact, selecte
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onDelete(session.id) }}
-            className={`
-              w-6 h-6 flex items-center justify-center rounded-md transition-all
-              ${isActive
-                ? 'text-zinc-400 hover:text-red-400 hover:bg-white/10'
-                : 'text-zinc-300 dark:text-zinc-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20'
-              }
-            `}
+            className="w-6 h-6 flex items-center justify-center rounded-md text-zinc-300 dark:text-zinc-600 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
           >
             <Trash2 className="w-3.5 h-3.5" strokeWidth={1.8} />
           </button>
@@ -180,7 +166,7 @@ function Dropdown({ value, options, onChange, label }) {
           flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium
           transition-all duration-150 whitespace-nowrap
           ${value !== options[0]
-            ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
+            ? 'border-zinc-400 dark:border-zinc-600 bg-zinc-700 text-white'
             : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
           }
         `}
@@ -313,10 +299,9 @@ export default function ChatHistoryPage() {
     <AppShell>
       <PageWrapper className="h-full min-h-0 flex flex-col">
       <PageScrollLayout
-        containerClassName="max-w-2xl mx-auto w-full"
         header={(
           <>
-        <div className="flex items-start justify-between mb-5 gap-4">
+        <div className="flex items-start justify-between mb-7 gap-4">
           <div>
             <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
               {t('chatHistoryTitle')}
@@ -329,9 +314,9 @@ export default function ChatHistoryPage() {
             type="button"
             onClick={handleNew}
             className="
-              flex items-center gap-1.5 bg-orange-500/70 dark:bg-orange-500/60 text-white
+              flex items-center gap-1.5 bg-zinc-700/70 dark:bg-zinc-700/60 text-white
               text-[13px] font-medium px-3.5 py-2 rounded-lg
-              hover:bg-orange-500 dark:hover:bg-orange-500/90 active:scale-95
+              hover:bg-zinc-700 dark:hover:bg-zinc-700/90 active:scale-95
               transition-all duration-150 shadow-sm shrink-0 cursor-pointer
             "
           >
@@ -377,7 +362,7 @@ export default function ChatHistoryPage() {
             className={`
               flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all relative
               ${showFilters || activeFilterCount > 0
-                ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
+                ? 'border-zinc-400 dark:border-zinc-600 bg-zinc-700 text-white'
                 : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
               }
             `}
@@ -398,7 +383,7 @@ export default function ChatHistoryPage() {
             className={`
               flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all
               ${compact
-                ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
+                ? 'border-zinc-400 dark:border-zinc-600 bg-zinc-700 text-white'
                 : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
               }
             `}
@@ -415,7 +400,7 @@ export default function ChatHistoryPage() {
             className={`
               flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all
               ${bulkMode
-                ? 'border-orange-300 dark:border-orange-700 bg-orange-500 text-white'
+                ? 'border-zinc-400 dark:border-zinc-600 bg-zinc-700 text-white'
                 : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
               }
             `}
@@ -483,13 +468,17 @@ export default function ChatHistoryPage() {
 
         {/* ── Grouped list ── */}
         {!isLoading && grouped.length > 0 && (
-          <div className="space-y-7">
+          <div className="space-y-4">
             {grouped.map(([label, sessions]) => (
-              <div key={label}>
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500 mb-2.5">
-                  {label}
-                </p>
-                <div className={`${compact ? 'space-y-1.5' : 'space-y-2'}`}>
+              <div key={label} className="bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/60 rounded-xl shadow-sm overflow-hidden">
+                {/* Group header */}
+                <div className="px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/30">
+                  <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-zinc-400 dark:text-zinc-500">
+                    {label}
+                  </p>
+                </div>
+                {/* Rows */}
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
                   {sessions.map((session) => (
                     <ChatCard
                       key={session.id}

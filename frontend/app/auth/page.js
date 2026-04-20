@@ -28,6 +28,11 @@ function AuthPageContent() {
         icon: "ℹ️",
         duration: 5000,
       });
+    } else if (notice === "logged_out") {
+      toast.success(t("auth_notice_logged_out"), {
+        id: "auth-notice-logged-out",
+        duration: 3000,
+      });
     }
     router.replace("/auth", { scroll: false });
     // Omit `t` from deps: i18n can change `t` identity and re-fire duplicate toasts

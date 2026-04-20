@@ -32,8 +32,8 @@ function StatMini({ label, value, icon: Icon }) {
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</p>
-        <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center">
-          <Icon className="w-4 h-4 text-orange-600 dark:text-orange-400" strokeWidth={1.8} />
+        <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-900/30 flex items-center justify-center">
+          <Icon className="w-4 h-4 text-zinc-800 dark:text-zinc-500" strokeWidth={1.8} />
         </div>
       </div>
       <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-2 tabular-nums">{value}</p>
@@ -81,8 +81,8 @@ function SystemPromptPanel({ branch }) {
       {/* Header */}
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-zinc-100 dark:border-zinc-800/80">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center shrink-0">
-            <Bot className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" strokeWidth={1.8} />
+          <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-900/30 flex items-center justify-center shrink-0">
+            <Bot className="w-3.5 h-3.5 text-zinc-800 dark:text-zinc-500" strokeWidth={1.8} />
           </div>
           <div>
             <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 leading-none">
@@ -111,8 +111,8 @@ function SystemPromptPanel({ branch }) {
           hasPrompt ? (
             <div className="relative group">
               <div className="flex items-start gap-2 mb-2">
-                <Sparkles className="w-3.5 h-3.5 text-orange-400 shrink-0 mt-0.5" strokeWidth={1.8} />
-                <span className="text-[11px] font-medium text-orange-600 dark:text-orange-400 uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-zinc-500 shrink-0 mt-0.5" strokeWidth={1.8} />
+                <span className="text-[11px] font-medium text-zinc-800 dark:text-zinc-500 uppercase tracking-wide">
                   Active prompt
                 </span>
               </div>
@@ -134,7 +134,7 @@ function SystemPromptPanel({ branch }) {
               <button
                 type="button"
                 onClick={openEdit}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-semibold bg-orange-600 hover:bg-orange-500 text-white shadow-sm transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-semibold bg-zinc-800 hover:bg-zinc-700 text-white shadow-sm transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
                 Add AI instructions
@@ -149,7 +149,7 @@ function SystemPromptPanel({ branch }) {
               placeholder="Enter custom AI instructions for all tenants in this branch…&#10;&#10;Example: You are a helpful assistant for [Company Name]. Always respond formally and prioritise accuracy over brevity."
               rows={7}
               autoFocus
-              className="w-full px-3.5 py-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/60 text-[13px] text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-600 resize-y focus:outline-none focus:ring-2 focus:ring-orange-400/50 focus:border-orange-400 dark:focus:border-orange-500 transition-colors leading-relaxed"
+              className="w-full px-3.5 py-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/60 text-[13px] text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-600 resize-y focus:outline-none focus:ring-2 focus:ring-zinc-500/50 focus:border-zinc-500 dark:focus:border-zinc-700 transition-colors leading-relaxed"
             />
             {saveError && (
               <p className="text-[12px] text-red-500">{saveError}</p>
@@ -206,7 +206,7 @@ export default function BranchDetailPage() {
         <div className="space-y-5 pb-10">
           <Link
             href="/admin/branches"
-            className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+            className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-500 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={2} />
             {t('branches') || 'Branches'}
@@ -242,7 +242,7 @@ export default function BranchDetailPage() {
                     </span>
                   </div>
                   <h1 className="text-[22px] md:text-[24px] font-bold text-zinc-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
-                    <GitBranch className="w-6 h-6 text-orange-500 shrink-0" strokeWidth={1.8} />
+                    <GitBranch className="w-6 h-6 text-zinc-700 shrink-0" strokeWidth={1.8} />
                     {branch.name}
                   </h1>
                   {branch.description && (

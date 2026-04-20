@@ -243,7 +243,7 @@ export default function ChatPage() {
                 >
                   {activeSession?.isStreaming && activeSession?.statusMessage && (
                     <div className="flex items-center gap-2 px-4 py-2 text-xs text-gray-400 dark:text-white/40">
-                      <div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+                      <div className="w-1.5 h-1.5 rounded-full bg-zinc-500 animate-pulse" />
                       {activeSession.statusMessage}
                     </div>
                   )}
@@ -395,7 +395,7 @@ export default function ChatPage() {
                 <div className="max-w-3xl mx-auto">
                   {activeSession?.isStreaming && activeSession?.statusMessage && (
                     <div className="flex items-center gap-2 px-4 py-2 text-xs text-gray-400 dark:text-white/40">
-                      <div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+                      <div className="w-1.5 h-1.5 rounded-full bg-zinc-500 animate-pulse" />
                       {activeSession.statusMessage}
                     </div>
                   )}

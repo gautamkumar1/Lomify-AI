@@ -286,6 +286,7 @@ const EnglishTranslation = {
     ticker_6: "Always On ·",
     auth_notice_account_created: "Account created. You can now log in.",
     auth_notice_password_updated: "Password updated. You can now log in.",
+    auth_notice_logged_out: "You've been logged out successfully.",
     auth_notice_session_ended:
       "Your session ended because this account signed in elsewhere. Please sign in again.",
     accept_invite_title: "Accept your invitation",

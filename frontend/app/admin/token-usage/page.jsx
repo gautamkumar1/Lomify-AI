@@ -21,8 +21,8 @@ import { ThemeContext } from '@/context/themeContext'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
-const ORANGE = '#ea580c'
-const ORANGE_DIM = 'rgba(234, 88, 12, 0.35)'
+const ORANGE = '#71717a'
+const ORANGE_DIM = 'rgba(113, 113, 122, 0.35)'
 const TEAL = '#0d9488'
 const TEAL_DIM = 'rgba(13, 148, 136, 0.35)'
 
@@ -55,8 +55,8 @@ function StatCard({ label, value, icon: Icon }) {
     >
       <div className="flex items-start justify-between mb-2">
         <p className="text-[12px] font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
-        <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-950/25 flex items-center justify-center border border-orange-100/80 dark:border-orange-900/30">
-          <Icon className="w-4 h-4 text-orange-600 dark:text-orange-400" strokeWidth={1.8} />
+        <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-900/25 flex items-center justify-center border border-zinc-200/80 dark:border-zinc-800/30">
+          <Icon className="w-4 h-4 text-zinc-800 dark:text-zinc-500" strokeWidth={1.8} />
         </div>
       </div>
       <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums break-all">
@@ -235,7 +235,7 @@ export default function TokenUsagePage() {
               className="rounded-xl border border-zinc-200/80 dark:border-zinc-800/60 bg-white dark:bg-zinc-900/40 p-5 shadow-sm"
             >
               <div className="flex items-center gap-2 mb-4">
-                <BarChart3 className="w-4 h-4 text-orange-500" strokeWidth={1.8} />
+                <BarChart3 className="w-4 h-4 text-zinc-700" strokeWidth={1.8} />
                 <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('tokenUsageDailyChartTitle')}
                 </h2>

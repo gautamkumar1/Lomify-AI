@@ -21,7 +21,7 @@ export async function fireCelebration(options = {}) {
     particleCount: 72,
     spread: 70,
     origin: { y: 0.62 },
-    colors: ['#f97316', '#fb923c', '#fdba74', '#1e1e24', '#a3a3a3', '#fff'],
+    colors: ['#a3a3a3', '#d4d4d8', '#f5f5f5', '#1e1e24', '#a3a3a3', '#fff'],
     disableForReducedMotion: true,
   }
   fire({ ...defaults, ...options })
@@ -35,7 +35,7 @@ export async function fireSideCannons() {
   const shared = {
     particleCount: 45,
     spread: 55,
-    colors: ['#f97316', '#fb923c', '#fdba74', '#e5e7eb'],
+    colors: ['#a3a3a3', '#d4d4d8', '#f5f5f5', '#e5e7eb'],
     disableForReducedMotion: true,
   }
   fire({ ...shared, origin: { x: 0.1, y: 0.65 }, angle: 60 })

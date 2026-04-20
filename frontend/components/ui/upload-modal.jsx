@@ -123,7 +123,7 @@ export default function UploadModal({
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
             {/* Top accent */}
-            <div className="h-px w-full bg-gradient-to-r from-orange-400/80 via-orange-300/50 to-transparent" />
+            <div className="h-px w-full bg-gradient-to-r from-zinc-500/80 via-zinc-400/50 to-transparent" />
 
             {/* Header */}
             <div className="flex items-start justify-between px-5 pt-5 pb-4">
@@ -155,7 +155,7 @@ export default function UploadModal({
                   relative cursor-pointer rounded-xl border-2 border-dashed transition-all duration-200
                   flex flex-col items-center justify-center gap-2 py-8
                   ${dragging
-                    ? 'border-orange-400 bg-orange-50 dark:bg-orange-950/20 scale-[1.01]'
+                    ? 'border-zinc-500 bg-zinc-100 dark:bg-zinc-900/20 scale-[1.01]'
                     : 'border-zinc-200 dark:border-zinc-700/70 bg-zinc-50/50 dark:bg-white/[0.02] hover:border-zinc-300 dark:hover:border-zinc-600 hover:bg-zinc-100/50 dark:hover:bg-white/[0.04]'
                   }
                 `}
@@ -172,7 +172,7 @@ export default function UploadModal({
                   animate={dragging ? { scale: 1.12, rotate: -4 } : { scale: 1, rotate: 0 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 22 }}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    dragging ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-500' : 'bg-zinc-100 dark:bg-white/8 text-zinc-400 dark:text-zinc-500'
+                    dragging ? 'bg-zinc-200 dark:bg-zinc-800/30 text-zinc-700' : 'bg-zinc-100 dark:bg-white/8 text-zinc-400 dark:text-zinc-500'
                   }`}
                 >
                   <CloudUpload className="w-5 h-5" strokeWidth={1.6} />
@@ -256,25 +256,25 @@ export default function UploadModal({
                           relative flex items-start gap-3 p-3 rounded-xl border text-left
                           transition-all duration-150
                           ${active
-                            ? 'border-orange-400/60 bg-orange-50 dark:bg-orange-950/20 shadow-sm'
+                            ? 'border-zinc-500/60 bg-zinc-100 dark:bg-zinc-900/20 shadow-sm'
                             : 'border-zinc-200 dark:border-zinc-700/70 bg-white dark:bg-white/[0.02] hover:border-zinc-300 dark:hover:border-zinc-600 hover:bg-zinc-50 dark:hover:bg-white/[0.04]'
                           }
                         `}
                       >
                         <div className={`
                           w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5
-                          ${active ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-500' : 'bg-zinc-100 dark:bg-white/8 text-zinc-400'}
+                          ${active ? 'bg-zinc-200 dark:bg-zinc-800/30 text-zinc-700' : 'bg-zinc-100 dark:bg-white/8 text-zinc-400'}
                         `}>
                           <Icon className="w-3.5 h-3.5" strokeWidth={2} />
                         </div>
                         <div>
-                          <p className={`text-[12.5px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-zinc-800 dark:text-zinc-200'}`}>
+                          <p className={`text-[12.5px] font-semibold ${active ? 'text-zinc-600 dark:text-zinc-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
                             {label}
                           </p>
                           <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5">{sub}</p>
                         </div>
                         {active && (
-                          <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-orange-400" />
+                          <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-zinc-500" />
                         )}
                       </button>
                     )
@@ -308,7 +308,7 @@ export default function UploadModal({
                   className={`
                     flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all
                     ${files.length && !uploading
-                      ? 'bg-orange-500 text-white hover:bg-orange-600 shadow-sm'
+                      ? 'bg-zinc-700 text-white hover:bg-zinc-800 shadow-sm'
                       : 'bg-zinc-200 dark:bg-white/10 text-zinc-400 dark:text-zinc-600 cursor-not-allowed'
                     }
                   `}

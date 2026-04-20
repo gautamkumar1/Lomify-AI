@@ -120,7 +120,7 @@ export default function TenantDetailPage() {
           <div className="space-y-5 pb-10">
             <Link
               href="/admin/tenants"
-              className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+              className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-500 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={2} />
               {t('tenants') || 'Tenants'}
@@ -140,7 +140,7 @@ export default function TenantDetailPage() {
         <div className="space-y-5 pb-10">
           <Link
             href="/admin/tenants"
-            className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+            className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-500 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={2} />
             {t('tenants') || 'Tenants'}
@@ -237,7 +237,7 @@ export default function TenantDetailPage() {
             {isInviting ? (t('sendingInvite') || 'Sending…') : (t('sendInvite') || 'Send Invite')}
           </button>
         </div>
-        {seatLimitReached && <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">{t('seatLimitReached') || 'Seat limit reached'}</p>}
+        {seatLimitReached && <p className="text-xs text-zinc-800 dark:text-zinc-500 mt-2">{t('seatLimitReached') || 'Seat limit reached'}</p>}
         {inviteSuccess ? (
           <div
             className="mt-3 rounded-lg border border-emerald-200/90 bg-emerald-50/90 px-3 py-2.5 dark:border-emerald-800/60 dark:bg-emerald-950/35"

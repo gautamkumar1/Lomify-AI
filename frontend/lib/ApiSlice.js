@@ -35,13 +35,14 @@ const baseQuery = fetchBaseQuery({
 let isRefreshing = false;
 let refreshPromise = null;
 
-/** Wrong password / invalid credentials return 401 — must not refresh or full-redirect */
+/** Auth endpoints whose 401 must not trigger token-refresh or session_ended redirect */
 function isExpected401FromAuthCredentialRequest(args) {
   if (!args || typeof args !== "object") return false;
   const method = String(args.method || "GET").toUpperCase();
   if (method !== "POST") return false;
   const url = args.url || "";
-  return url === "/auth/login" || url === "/auth/register";
+  // login / register — wrong credentials; logout — already-invalid token, treat as clean logout
+  return url === "/auth/login" || url === "/auth/register" || url === "/auth/logout";
 }
 
 const baseQueryWithReauth = async (args, api, extraOptions) => {

@@ -344,7 +344,7 @@ export default function ChatInput({
             title={webSearchEnabled ? 'Turn off web search' : 'Search the web'}
             className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
               webSearchEnabled
-                ? 'text-orange-500 bg-orange-50 dark:bg-orange-500/10 hover:bg-orange-100 dark:hover:bg-orange-500/20'
+                ? 'text-zinc-700 bg-zinc-100 dark:bg-zinc-700/10 hover:bg-zinc-200 dark:hover:bg-zinc-700/20'
                 : 'text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/80 hover:bg-gray-100 dark:hover:bg-white/5'
             }`}
           >
@@ -362,7 +362,7 @@ export default function ChatInput({
               isStreaming
                 ? 'bg-red-500 dark:bg-red-600 text-white hover:bg-red-600 dark:hover:bg-red-700'
                 : hasContent
-                ? 'bg-orange-500 dark:bg-white text-zinc-900 dark:text-[#1a1a1a] hover:bg-gray-700 dark:hover:bg-white/90'
+                ? 'bg-zinc-700 dark:bg-white text-white dark:text-[#1a1a1a] hover:bg-zinc-800 dark:hover:bg-white/90'
                 : 'bg-gray-100 dark:bg-white/10 text-gray-300 dark:text-white/20 cursor-not-allowed'
             }`}
           >

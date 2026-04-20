@@ -38,9 +38,9 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
       }}
       className={`
         group relative rounded-xl border p-4 md:p-5 text-left w-full transition-all duration-200
-        cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/80 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900
+        cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/80 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900
         ${active
-          ? 'border-zinc-200/90 dark:border-zinc-700/80 bg-white dark:bg-zinc-900/60 shadow-sm hover:border-orange-200 dark:hover:border-orange-900/50 hover:shadow-md'
+          ? 'border-zinc-200/90 dark:border-zinc-700/80 bg-white dark:bg-zinc-900/60 shadow-sm hover:border-zinc-300 dark:hover:border-zinc-800/50 hover:shadow-md'
           : 'border-zinc-200/60 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/40 opacity-90 hover:opacity-100'
         }
       `}
@@ -49,7 +49,7 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-1">
             <GitBranch
-              className={`w-4 h-4 shrink-0 ${active ? 'text-orange-500' : 'text-zinc-400'}`}
+              className={`w-4 h-4 shrink-0 ${active ? 'text-zinc-700' : 'text-zinc-400'}`}
               strokeWidth={1.8}
             />
             <h3 className={`text-[15px] font-semibold truncate ${active ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'}`}>
@@ -77,7 +77,7 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
               : '—'}
           </div>
         </div>
-        <ChevronRight className="w-5 h-5 text-zinc-300 dark:text-zinc-600 group-hover:text-orange-400 shrink-0 mt-0.5" strokeWidth={1.8} />
+        <ChevronRight className="w-5 h-5 text-zinc-300 dark:text-zinc-600 group-hover:text-zinc-500 shrink-0 mt-0.5" strokeWidth={1.8} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-zinc-100/90 dark:border-zinc-800/80">
@@ -91,7 +91,7 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
           className={`
             inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all
             ${active
-              ? 'bg-orange-600 hover:bg-orange-500 text-white shadow-sm'
+              ? 'bg-zinc-800 hover:bg-zinc-700 text-white shadow-sm'
               : 'bg-zinc-200/90 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed opacity-80'
             }
           `}
@@ -122,7 +122,7 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
             inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold border transition-all
             border-zinc-200 dark:border-zinc-700
             ${active
-              ? 'text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+              ? 'text-zinc-600 dark:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900/30'
               : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20'
             }
             disabled:opacity-50
@@ -139,7 +139,7 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
 function SectionTitle({ icon: Icon, title, count }) {
   return (
     <div className="flex items-center gap-2 mb-4">
-      <Icon className="w-4 h-4 text-orange-500" strokeWidth={1.8} />
+      <Icon className="w-4 h-4 text-zinc-700" strokeWidth={1.8} />
       <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
       <span className="text-[12px] font-medium text-zinc-400 tabular-nums">({count})</span>
     </div>
@@ -252,7 +252,7 @@ export default function BranchesPage() {
             <button
               type="button"
               onClick={() => setShowForm((v) => !v)}
-              className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 text-white dark:bg-orange-600 dark:text-white hover:bg-zinc-800 dark:hover:bg-orange-500 shadow-sm"
+              className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 text-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-800 dark:hover:bg-zinc-700 shadow-sm"
             >
               {t('newBranch') || 'New branch'}
             </button>

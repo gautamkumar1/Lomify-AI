@@ -254,7 +254,7 @@ export default function AudioPage() {
               <motion.div variants={itemVariants} className="mb-5">
                 {isRecording ? (
                   <div className="w-full max-w-3xl mx-auto">
-                    <div className="relative rounded-3xl border border-orange-200 dark:border-orange-900/50 bg-white dark:bg-[#2f2f2f] shadow-lg px-5 py-4 flex items-center gap-4">
+                    <div className="relative rounded-3xl border border-zinc-300 dark:border-zinc-800/50 bg-white dark:bg-[#2f2f2f] shadow-lg px-5 py-4 flex items-center gap-4">
 
                       <div className="relative flex items-center justify-center shrink-0">
                         <motion.div
@@ -269,7 +269,7 @@ export default function AudioPage() {
                         Recording
                       </span>
 
-                      <span className="text-[15px] font-semibold text-orange-500 dark:text-orange-400 tabular-nums ml-auto">
+                      <span className="text-[15px] font-semibold text-zinc-700 dark:text-zinc-500 tabular-nums ml-auto">
                         {formatTime(recordingSeconds)}
                       </span>
 
@@ -279,7 +279,7 @@ export default function AudioPage() {
                         title="Stop recording"
                         className="
                           flex items-center gap-2 px-4 py-2 rounded-2xl
-                          bg-orange-500 hover:bg-orange-600
+                          bg-zinc-700 hover:bg-zinc-800
                           text-white text-[13px] font-semibold
                           transition-colors duration-150 shrink-0
                         "
@@ -292,12 +292,12 @@ export default function AudioPage() {
                   </div>
                 ) : isTranscribing ? (
                   <div className="w-full max-w-3xl mx-auto">
-                    <div className="relative rounded-3xl border border-orange-200 dark:border-orange-900/50 bg-white dark:bg-[#2f2f2f] shadow-lg px-5 py-4 flex items-center gap-4">
+                    <div className="relative rounded-3xl border border-zinc-300 dark:border-zinc-800/50 bg-white dark:bg-[#2f2f2f] shadow-lg px-5 py-4 flex items-center gap-4">
 
                       <motion.div
                         animate={{ rotate: 360 }}
                         transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                        className="w-4 h-4 rounded-full border-2 border-orange-200 dark:border-orange-900 border-t-orange-500 shrink-0"
+                        className="w-4 h-4 rounded-full border-2 border-zinc-300 dark:border-zinc-800 border-t-zinc-700 shrink-0"
                       />
 
                       <div className="flex items-center gap-1">
@@ -307,7 +307,7 @@ export default function AudioPage() {
                         {[0, 1, 2].map((i) => (
                           <motion.span
                             key={i}
-                            className="w-1 h-1 rounded-full bg-orange-500 inline-block"
+                            className="w-1 h-1 rounded-full bg-zinc-700 inline-block"
                             animate={{ opacity: [0.2, 1, 0.2] }}
                             transition={{
                               duration: 1,
@@ -329,7 +329,7 @@ export default function AudioPage() {
                   <button
                     type="button"
                     onClick={startRecording}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[13px] font-semibold transition-colors duration-150"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-700 hover:bg-zinc-800 text-white text-[13px] font-semibold transition-colors duration-150"
                   >
                     <Mic size={16} />
                     Start Recording
@@ -350,8 +350,8 @@ export default function AudioPage() {
                     w-full pl-10 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700/70 rounded-xl
                     text-[13px] text-zinc-800 dark:text-zinc-100 bg-white dark:bg-white/[0.03]
                     placeholder-zinc-400 dark:placeholder-zinc-600
-                    focus:outline-none focus:ring-2 focus:ring-orange-200 dark:focus:ring-orange-900/40
-                    focus:border-orange-300 dark:focus:border-orange-800
+                    focus:outline-none focus:ring-2 focus:ring-zinc-300 dark:focus:ring-zinc-800/40
+                    focus:border-zinc-400 dark:focus:border-zinc-700
                     transition-all duration-200
                   "
                 />

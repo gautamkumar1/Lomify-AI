@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useChat } from '@/lib/ChatContext'
 import {
-  Brain, ChartColumn, FileText, MessageSquare,
+  Brain, FileText, MessageSquare,
   SquarePen, Settings, Shield, LogOut, PanelLeftClose, PanelLeftOpen,
   Users, ScrollText, LayoutDashboard, GitBranch, ArrowLeft, Music, BarChart3, Globe,
 } from 'lucide-react'
@@ -13,6 +13,7 @@ import { LomexAILogo } from '@/Icons/Icons'
 import Cookies from 'js-cookie'
 import { useMemo } from 'react'
 import { useLogoutUserMutation, useGetMeQuery, useGetChatHistoryQuery } from '@/lib/ApiSlice'
+import { redirectToAuth } from '@/lib/authRedirect'
 import { motion, AnimatePresence } from 'framer-motion'
 
 function Tooltip({ label }) {
@@ -54,7 +55,7 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
         text-[13.5px] font-medium select-none
         transition-all duration-200
         ${active
-          ? 'bg-orange-500/10 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
+          ? 'bg-zinc-200/70 dark:bg-white text-zinc-800 dark:text-zinc-900'
           : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
         }
       `}
@@ -62,12 +63,12 @@ function NavItem({ href, icon: Icon, label, active, collapsed, onClick, onClickO
       {active && (
         <motion.span
           layoutId="sidebar-active-pill"
-          className="absolute inset-0 rounded-xl bg-orange-500/10 dark:bg-orange-500/15"
+          className="absolute inset-0 rounded-xl bg-zinc-200/70 dark:bg-white"
           transition={{ type: 'spring', stiffness: 380, damping: 34 }}
         />
       )}
       <Icon
-        className={`w-[17px] h-[17px] shrink-0 relative z-10 transition-colors duration-200 ${active ? 'text-orange-500 dark:text-orange-400' : ''}`}
+        className={`w-[17px] h-[17px] shrink-0 relative z-10 transition-colors duration-200 ${active ? 'text-zinc-800 dark:text-zinc-900' : ''}`}
         strokeWidth={active ? 2.2 : 1.7}
       />
       {!collapsed && (
@@ -127,21 +128,11 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     if (!isOnChatPage) router.push('/chat')
   }
 
-  const handleLogout = async () => {
-    try {
-      await logoutUser().unwrap()
-    } catch (error) {
-      console.error('Logout error:', error)
-    } finally {
-      Cookies.remove('access_token')
-      Cookies.remove('refresh_token')
-      Cookies.remove('is_admin')
-      try {
-        sessionStorage.removeItem('active_conversation_id')
-        sessionStorage.removeItem('recent_conversation_ids')
-      } catch {}
-      router.push('/login')
-    }
+  const handleLogout = () => {
+    // Redirect immediately so no in-flight RTK Query request can race and show session_ended.
+    // Fire the server-side logout in the background (best-effort cleanup).
+    logoutUser().unwrap().catch(() => {})
+    redirectToAuth({ notice: 'logged_out' })
   }
 
   const navItems = [
@@ -150,7 +141,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     { href: '/documents', icon: FileText, label: t('documents') },
     { href: '/audio', icon: Music, label: t('audio') },
     // { href: '/memory', icon: Brain, label: t('memory') },
-    { href: '/usage', icon: ChartColumn, label: t('usage') },
+    // Usage hidden from users — admins can view via /admin/token-usage
     { href: '/settings', icon: Settings, label: t('settings') },
   ]
   const adminNavItems = [
@@ -213,7 +204,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
         </div>
 
         {/* Nav */}
-        <nav className="flex flex-col gap-0.5 px-2 py-1 flex-1 min-h-0 overflow-hidden">
+        <nav className="flex flex-col gap-1.5 px-2 py-1 flex-1 min-h-0 overflow-hidden">
           {isOnAdminPage ? (
             adminNavItems.map((item) => (
               <NavItem
@@ -250,7 +241,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                     <Link
                       href="/chat/history"
                       onClick={handleNavClick}
-                      className="shrink-0 text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+                      className="shrink-0 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 hover:underline"
                     >
                       {t('seeAllChats')}
                     </Link>
@@ -277,7 +268,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
                               className={`
                                 w-full text-left px-2.5 py-1.5 rounded-lg transition-colors duration-150
                                 ${isActive
-                                  ? 'bg-orange-500/15 dark:bg-orange-500/20 text-zinc-900 dark:text-zinc-100'
+                                  ? 'bg-zinc-200/70 dark:bg-white/90 text-zinc-900 dark:text-zinc-900'
                                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/80'
                                 }
                               `}
@@ -381,7 +372,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
           border-r border-zinc-800 dark:border-zinc-800/50
           shrink-0
           transition-[width] duration-200 ease-in-out
-          ${collapsed ? 'w-[56px]' : 'w-[280px]'}
+          ${collapsed ? 'w-[56px]' : 'w-[360px]'}
         `}
       >
         {renderNav(false)}
@@ -400,7 +391,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
               onClick={onMobileClose}
             />
             <motion.aside
-              className="absolute left-0 top-0 h-full w-[220px] bg-[#F7F7F5] dark:bg-[#18181C] shadow-2xl flex flex-col overflow-y-auto"
+              className="absolute left-0 top-0 h-full w-[280px] bg-[#F7F7F5] dark:bg-[#18181C] shadow-2xl flex flex-col overflow-y-auto"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}

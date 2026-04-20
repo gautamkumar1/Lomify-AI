@@ -15,8 +15,8 @@ const STATUS_CONFIG = {
     dot:  'bg-emerald-400',
   },
   PENDING: {
-    pill: 'bg-amber-500/10 text-amber-400 border border-amber-500/20',
-    dot:  'bg-amber-400',
+    pill: 'bg-zinc-700/10 text-zinc-500 border border-zinc-700/20',
+    dot:  'bg-zinc-500',
   },
   PROCESSING: {
     pill: 'bg-sky-500/10 text-sky-400 border border-sky-500/20',
@@ -82,7 +82,7 @@ function SortIcon({ col, sortCol, sortDir }) {
 function ScopeBadge({ scope, t }) {
   if (scope === 'private') {
     return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-semibold">
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-700/10 text-zinc-500 border border-zinc-700/20 text-[10px] font-semibold">
         <Lock className="w-3 h-3" strokeWidth={2} />
         {t('privateShort')}
       </span>
@@ -436,7 +436,7 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
                               <button
                                 type="button"
                                 onClick={() => onView?.(doc)}
-                                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-orange-400 hover:bg-orange-500/10 transition-all"
+                                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-zinc-500 hover:bg-zinc-700/10 transition-all"
                                 title={isAudio ? 'View transcript' : 'View'}
                               >
                                 <FileText className="w-3.5 h-3.5" strokeWidth={1.8} />

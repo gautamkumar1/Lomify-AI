@@ -15,7 +15,8 @@ import Cookies from 'js-cookie'
 import { ThemeContext } from '@/context/themeContext'
 import { PageWrapper, itemVariants } from '@/components/ui/page-wrapper'
 import { useGetMeQuery, useLogoutUserMutation, useUpdateOtpPreferenceMutation } from '@/lib/ApiSlice'
-import { useRouter } from 'next/navigation'
+import { redirectToAuth } from '@/lib/authRedirect'
+
 
 /* ── helpers ─────────────────────────────────────────── */
 function initials(email = '', name = '') {
@@ -83,7 +84,6 @@ const LANGUAGES = [
 
 /* ── page ────────────────────────────────────────────── */
 export default function SettingsPage() {
-  const router  = useRouter()
   const { t, i18n } = useTranslation()
   const isAdmin = Cookies.get('is_admin') === 'true'
   const accessToken = Cookies.get('access_token')
@@ -103,16 +103,9 @@ export default function SettingsPage() {
 
   const [activeTab, setActiveTab] = useState('profile')
   const [lang, setLang] = useState(i18n.language || 'en')
-  const handleLogout = async () => {
-    try { await logoutUser().unwrap() } catch {}
-    Cookies.remove('access_token')
-    Cookies.remove('refresh_token')
-    Cookies.remove('is_admin')
-    try {
-      sessionStorage.removeItem('active_conversation_id')
-      sessionStorage.removeItem('recent_conversation_ids')
-    } catch {}
-    router.push('/login')
+  const handleLogout = () => {
+    logoutUser().unwrap().catch(() => {})
+    redirectToAuth({ notice: 'logged_out' })
   }
 
   const visibleTabs = TABS.filter(tab => !tab.adminOnly || isAdmin)
@@ -150,7 +143,7 @@ export default function SettingsPage() {
                     className={`
                       px-3 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap transition-all
                       ${isActive
-                        ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                        ? 'bg-zinc-800 dark:bg-white text-white dark:text-zinc-900'
                         : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
                       }
                     `}
@@ -180,7 +173,7 @@ export default function SettingsPage() {
                       relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left
                       text-[13px] font-medium transition-all duration-150 w-full
                       ${isActive
-                        ? 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100'
+                        ? 'bg-zinc-200/70 dark:bg-white text-zinc-900 dark:text-zinc-900'
                         : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 hover:text-zinc-800 dark:hover:text-zinc-200'
                       }
                     `}
@@ -188,11 +181,11 @@ export default function SettingsPage() {
                     {isActive && (
                       <motion.span
                         layoutId="settings-nav-pill"
-                        className="absolute inset-0 rounded-xl bg-zinc-100 dark:bg-zinc-800/80"
+                        className="absolute inset-0 rounded-xl bg-zinc-200/70 dark:bg-white"
                         transition={{ type: 'spring', stiffness: 380, damping: 34 }}
                       />
                     )}
-                    <Icon className="w-4 h-4 shrink-0 relative z-10" strokeWidth={isActive ? 2 : 1.7} />
+                    <Icon className={`w-4 h-4 shrink-0 relative z-10 ${isActive ? 'text-zinc-900 dark:text-zinc-900' : ''}`} strokeWidth={isActive ? 2.1 : 1.7} />
                     <span className="relative z-10">{t(tab.labelKey)}</span>
                   </button>
                 )
@@ -215,7 +208,7 @@ export default function SettingsPage() {
                     {/* Avatar card */}
                     <SectionCard>
                       <div className="px-5 py-5 flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white text-[18px] font-bold shrink-0 shadow-sm">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-zinc-500 to-zinc-800 flex items-center justify-center text-white text-[18px] font-bold shrink-0 shadow-sm">
                           {userInitials}
                         </div>
                         <div className="min-w-0">
@@ -228,7 +221,7 @@ export default function SettingsPage() {
                           <span className={`
                             inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold border
                             ${roleBadge === 'Admin'
-                              ? 'bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800/50'
+                              ? 'bg-zinc-100 dark:bg-zinc-900/30 text-zinc-800 dark:text-zinc-500 border-zinc-300 dark:border-zinc-700/50'
                               : 'bg-sky-50 dark:bg-sky-950/30 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/50'
                             }
                           `}>
@@ -321,21 +314,21 @@ export default function SettingsPage() {
                                 flex-1 flex flex-col items-center gap-2 py-4 rounded-xl border-2
                                 transition-all duration-150
                                 ${active
-                                  ? 'border-orange-400 bg-orange-50 dark:bg-orange-950/20'
+                                  ? 'border-zinc-500 bg-zinc-100 dark:bg-zinc-900/20'
                                   : 'border-zinc-200 dark:border-zinc-700/70 hover:border-zinc-300 dark:hover:border-zinc-600'
                                 }
                               `}
                             >
                               <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                                active ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-500' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'
+                                active ? 'bg-zinc-200 dark:bg-zinc-800/30 text-zinc-700' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'
                               }`}>
                                 <Icon className="w-4.5 h-4.5" strokeWidth={1.8} />
                               </div>
-                              <span className={`text-[12.5px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-zinc-600 dark:text-zinc-400'}`}>
+                              <span className={`text-[12.5px] font-semibold ${active ? 'text-zinc-600 dark:text-zinc-400' : 'text-zinc-600 dark:text-zinc-400'}`}>
                                 {label}
                               </span>
                               {active && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
                               )}
                             </button>
                           )
@@ -360,18 +353,18 @@ export default function SettingsPage() {
                                 flex items-center gap-3 px-4 py-3 rounded-xl border-2 text-left
                                 transition-all duration-150
                                 ${active
-                                  ? 'border-orange-400 bg-orange-50 dark:bg-orange-950/20'
+                                  ? 'border-zinc-500 bg-zinc-100 dark:bg-zinc-900/20'
                                   : 'border-zinc-200 dark:border-zinc-700/70 hover:border-zinc-300 dark:hover:border-zinc-600'
                                 }
                               `}
                             >
                               <span className="text-[18px]">{l.flag}</span>
                               <div className="flex-1 min-w-0">
-                                <p className={`text-[13px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-zinc-800 dark:text-zinc-200'}`}>
+                                <p className={`text-[13px] font-semibold ${active ? 'text-zinc-600 dark:text-zinc-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
                                   {l.label}
                                 </p>
                               </div>
-                              {active && <Check className="w-3.5 h-3.5 text-orange-500 shrink-0" strokeWidth={2.5} />}
+                              {active && <Check className="w-3.5 h-3.5 text-zinc-700 shrink-0" strokeWidth={2.5} />}
                             </button>
                           )
                         })}
@@ -480,9 +473,9 @@ export default function SettingsPage() {
                       </div>
                     </SectionCard>
 
-                    <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-xl px-4 py-3 flex gap-3">
-                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" strokeWidth={2} />
-                      <p className="text-[12px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                    <div className="bg-zinc-100 dark:bg-zinc-900/20 border border-zinc-300 dark:border-zinc-700/40 rounded-xl px-4 py-3 flex gap-3">
+                      <AlertTriangle className="w-4 h-4 text-zinc-700 shrink-0 mt-0.5" strokeWidth={2} />
+                      <p className="text-[12px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                         {t('settingsApiKeysWarning')}
                       </p>
                     </div>

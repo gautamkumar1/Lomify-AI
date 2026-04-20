@@ -128,12 +128,12 @@ function CitationBadge({ label }) {
     <span
       title={label}
       className="inline-flex items-center gap-1 mx-0.5 px-2 py-[3px] text-[11px] font-medium rounded-full
-        bg-amber-50 dark:bg-amber-950/40
-        text-amber-700 dark:text-amber-300
-        border border-amber-200 dark:border-amber-800
+        bg-zinc-100 dark:bg-zinc-900/40
+        text-zinc-600 dark:text-zinc-400
+        border border-zinc-300 dark:border-zinc-700
         align-middle whitespace-nowrap not-italic"
     >
-      <FileText className="w-3 h-3 shrink-0 text-amber-500 dark:text-amber-400" />
+      <FileText className="w-3 h-3 shrink-0 text-zinc-700 dark:text-zinc-500" />
       <span className="max-w-[110px] truncate">{filename}</span>
       {location && <span className="opacity-60 font-normal">{location}</span>}
     </span>
@@ -195,11 +195,11 @@ function SourcesSection({ sources, t }) {
         onClick={() => setOpen(o => !o)}
         className="flex items-center gap-2 text-[12px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors group"
       >
-        <span className="flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-100 dark:bg-amber-900/50 shrink-0">
-          <FileText className="w-[10px] h-[10px] text-amber-600 dark:text-amber-400" />
+        <span className="flex items-center justify-center w-[18px] h-[18px] rounded-full bg-zinc-200 dark:bg-zinc-800/50 shrink-0">
+          <FileText className="w-[10px] h-[10px] text-zinc-800 dark:text-zinc-500" />
         </span>
         <span>
-          {t('groundedIn')} <span className="text-amber-600 dark:text-amber-400 font-semibold">{count}</span>{' '}
+          {t('groundedIn')} <span className="text-zinc-800 dark:text-zinc-500 font-semibold">{count}</span>{' '}
           {count === 1 ? t('source') : t('sources')}
         </span>
         <ChevronDown
@@ -214,13 +214,13 @@ function SourcesSection({ sources, t }) {
               key={src}
               title={src}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-medium
-                bg-gradient-to-r from-amber-50 to-orange-50
-                dark:from-amber-950/30 dark:to-orange-950/30
-                text-amber-800 dark:text-amber-300
-                border border-amber-200/80 dark:border-amber-800/50
+                bg-gradient-to-r from-zinc-100 to-zinc-100
+                dark:from-zinc-900/30 dark:to-zinc-900/30
+                text-zinc-700 dark:text-zinc-400
+                border border-zinc-300/80 dark:border-zinc-700/50
                 shadow-sm max-w-[240px]"
             >
-              <FileText className="w-3 h-3 shrink-0 text-amber-500 dark:text-amber-400" />
+              <FileText className="w-3 h-3 shrink-0 text-zinc-700 dark:text-zinc-500" />
               <span className="truncate">{src}</span>
             </span>
           ))}
@@ -339,7 +339,7 @@ export default function ChatMessage({
         <div className="flex flex-col items-end gap-1 w-full max-w-[min(92%,42rem)] sm:max-w-[min(90%,44rem)]">
           <div
             className="
-              bg-[#d37a24] text-white
+              bg-stone-700 dark:bg-stone-600 text-white
               font-medium rounded-tl-xl rounded-bl-xl rounded-br-xl rounded-tr-none
               px-4 py-2.5 leading-relaxed shadow-sm whitespace-pre-wrap
             "

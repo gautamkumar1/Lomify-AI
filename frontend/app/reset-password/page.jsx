@@ -66,7 +66,7 @@ function ResetPasswordContent() {
                 {t("reset_password_page_subtitle")}
               </p>
               {!token ? (
-                <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
+                <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-500">
                   {t("reset_token_invalid")}
                 </p>
               ) : (

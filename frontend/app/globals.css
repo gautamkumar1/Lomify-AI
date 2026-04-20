@@ -194,7 +194,7 @@ body {
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }
 
 /* ── Selection ──────────────────────────────────────────────────────── */
-::selection { background: rgba(249, 115, 22, 0.18); color: inherit; }
+::selection { background: rgba(113, 113, 122, 0.22); color: inherit; }
 
 /* ── Banter Loader ──────────────────────────────────────────────────── */
 .banter-loader {
@@ -218,7 +218,7 @@ body {
   top: 0;
   width: 100%;
   height: 100%;
-  background: rgb(81, 228, 220);
+  background: rgb(88, 88, 93);
   border-radius: 6px;
   transform: rotate(45deg);
   opacity: 0.7;
@@ -404,12 +404,12 @@ body {
 }
 
 /* ── Focus ring ───────────────────────────────────────────────────────
-   Orange ring on :focus-visible for keyboard navigation. A bare :focus-visible
+   Grey ring on :focus-visible for keyboard navigation. A bare :focus-visible
    selector matches *all* focusable nodes — including textarea/input, which then
    show a box around the text caret area. Exclude plain text fields; the caret is
    enough; buttons/links keep the ring. */
 :focus-visible {
-  outline: 2px solid rgba(249, 115, 22, 0.55);
+  outline: 2px solid rgba(113, 113, 122, 0.60);
   outline-offset: 2px;
   border-radius: 6px;
 }

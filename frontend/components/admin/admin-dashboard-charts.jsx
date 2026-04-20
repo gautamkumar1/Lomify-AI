@@ -16,8 +16,8 @@ import { ThemeContext } from '@/context/themeContext'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend)
 
-const ORANGE = '#ea580c'
-const ORANGE_DIM = 'rgba(234, 88, 12, 0.15)'
+const ORANGE = '#71717a'
+const ORANGE_DIM = 'rgba(113, 113, 122, 0.15)'
 
 function useChartTheme() {
   const ctx = useContext(ThemeContext)

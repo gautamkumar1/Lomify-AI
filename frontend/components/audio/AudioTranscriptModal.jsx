@@ -114,8 +114,8 @@ export default function AudioTranscriptModal({ documentId, filename, isOpen, onC
             {/* Header */}
             <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 border-b border-zinc-100 dark:border-white/[0.06]">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0">
-                  <Mic className="w-4 h-4 text-orange-500" strokeWidth={2} />
+                <div className="w-8 h-8 rounded-lg bg-zinc-700/10 border border-zinc-700/20 flex items-center justify-center shrink-0">
+                  <Mic className="w-4 h-4 text-zinc-700" strokeWidth={2} />
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
