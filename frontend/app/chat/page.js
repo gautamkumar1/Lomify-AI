@@ -67,10 +67,6 @@ export default function ChatPage() {
     activeSession,
     sendMessage,
     stopGeneration,
-    isRecording,
-    isTranscribing,
-    startRecording,
-    stopRecording,
     webSearchEnabled,
     setWebSearchEnabled,
   } = useChat()
@@ -255,10 +251,6 @@ export default function ChatPage() {
                     onSend={handleSendMessage}
                     onStop={stopGeneration}
                     isStreaming={isStreaming}
-                    isRecording={isRecording}
-                    isTranscribing={isTranscribing}
-                    onStartRecording={startRecording}
-                    onStopRecording={stopRecording}
                     webSearchEnabled={webSearchEnabled}
                     onToggleWebSearch={() => setWebSearchEnabled((prev) => !prev)}
                   />
@@ -411,10 +403,6 @@ export default function ChatPage() {
                     onSend={handleSendMessage}
                     onStop={stopGeneration}
                     isStreaming={isStreaming}
-                    isRecording={isRecording}
-                    isTranscribing={isTranscribing}
-                    onStartRecording={startRecording}
-                    onStopRecording={stopRecording}
                     webSearchEnabled={webSearchEnabled}
                     onToggleWebSearch={() => setWebSearchEnabled((prev) => !prev)}
                   />

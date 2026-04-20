@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'framer-motion'
-import { Paperclip, ArrowUp, X, FileText, Globe, Mic, Code2, PencilLine, Save, Square, Loader2 } from 'lucide-react'
+import { Paperclip, ArrowUp, X, FileText, Globe, Code2, PencilLine, Save, Square, Loader2 } from 'lucide-react'
 
 import prettier from "prettier/standalone"
 import parserBabel from "prettier/plugins/babel.mjs"
@@ -74,21 +74,11 @@ function detectLang(code) {
   return "javascript"
 }
 
-function formatTime(seconds) {
-  const m = Math.floor(seconds / 60).toString().padStart(2, '0')
-  const s = (seconds % 60).toString().padStart(2, '0')
-  return `${m}:${s}`
-}
-
 export default function ChatInput({
   onSend,
   isStreaming = false,
   onStop,
   isLoading = false,
-  isRecording = false,
-  isTranscribing = false,
-  onStartRecording,
-  onStopRecording,
   webSearchEnabled = false,
   onToggleWebSearch,
 }) {
@@ -99,24 +89,9 @@ export default function ChatInput({
   const [richBlocks, setRichBlocks] = useState([])
   const [editingId, setEditingId] = useState(null)
   const [editingValue, setEditingValue] = useState('')
-  const [recordingSeconds, setRecordingSeconds] = useState(0)
-  const timerRef = useRef(null)
 
   const textareaRef = useRef(null)
   const fileInputRef = useRef(null)
-
-  useEffect(() => {
-    if (isRecording) {
-      setRecordingSeconds(0)
-      timerRef.current = setInterval(() => {
-        setRecordingSeconds((s) => s + 1)
-      }, 1000)
-    } else {
-      clearInterval(timerRef.current)
-      setRecordingSeconds(0)
-    }
-    return () => clearInterval(timerRef.current)
-  }, [isRecording])
 
   useEffect(() => {
     const el = textareaRef.current
@@ -198,89 +173,8 @@ export default function ChatInput({
 
   return (
     <div>
-      {isRecording ? (
-        <div className="w-full max-w-3xl mx-auto">
-          <div className="relative rounded-3xl border border-orange-200 dark:border-orange-900/50 bg-white dark:bg-[#2f2f2f] shadow-lg px-5 py-4 flex items-center gap-4">
-
-            {/* Pulsing red dot */}
-            <div className="relative flex items-center justify-center shrink-0">
-              <motion.div
-                animate={{ scale: [1, 1.4, 1], opacity: [1, 0.4, 1] }}
-                transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute w-5 h-5 rounded-full bg-red-400/30"
-              />
-              <div className="w-2.5 h-2.5 rounded-full bg-red-500 relative z-10" />
-            </div>
-
-            {/* Recording label */}
-            <span className="text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
-              Recording
-            </span>
-
-            {/* Timer */}
-            <span className="text-[15px] font-semibold text-orange-500 dark:text-orange-400 tabular-nums ml-auto">
-              {formatTime(recordingSeconds)}
-            </span>
-
-            {/* Stop button */}
-            <button
-              type="button"
-              onClick={() => onStopRecording?.(setValue)}
-              title="Stop recording"
-              className="
-                flex items-center gap-2 px-4 py-2 rounded-2xl
-                bg-orange-500 hover:bg-orange-600
-                text-white text-[13px] font-semibold
-                transition-colors duration-150 shrink-0
-              "
-            >
-              <Square size={12} fill="currentColor" />
-              Stop
-            </button>
-
-          </div>
-        </div>
-      ) : isTranscribing ? (
-        <div className="w-full max-w-3xl mx-auto">
-          <div className="relative rounded-3xl border border-orange-200 dark:border-orange-900/50 bg-white dark:bg-[#2f2f2f] shadow-lg px-5 py-4 flex items-center gap-4">
-
-            {/* Animated orange spinner */}
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-              className="w-4 h-4 rounded-full border-2 border-orange-200 dark:border-orange-900 border-t-orange-500 shrink-0"
-            />
-
-            {/* Transcribing text with animated dots */}
-            <div className="flex items-center gap-1">
-              <span className="text-[14px] font-medium text-zinc-600 dark:text-zinc-300">
-                Transcribing
-              </span>
-              {[0, 1, 2].map((i) => (
-                <motion.span
-                  key={i}
-                  className="w-1 h-1 rounded-full bg-orange-500 inline-block"
-                  animate={{ opacity: [0.2, 1, 0.2] }}
-                  transition={{
-                    duration: 1,
-                    repeat: Infinity,
-                    delay: i * 0.2,
-                    ease: 'easeInOut',
-                  }}
-                />
-              ))}
-            </div>
-
-            {/* Subtle hint text */}
-            <span className="ml-auto text-[12px] text-zinc-400 dark:text-zinc-600">
-              Processing audio...
-            </span>
-
-          </div>
-        </div>
-      ) : (
-        <div className="w-full max-w-3xl mx-auto">
-          <div className="relative rounded-3xl border border-gray-200 dark:border-[#383838] bg-white dark:bg-[#2f2f2f] shadow-lg overflow-hidden">
+      <div className="w-full max-w-3xl mx-auto">
+        <div className="relative rounded-3xl border border-gray-200 dark:border-[#383838] bg-white dark:bg-[#2f2f2f] shadow-lg overflow-hidden">
 
         {/* ── Attachments & Rich Blocks ── */}
         {hasPreviews && (
@@ -444,16 +338,6 @@ export default function ChatInput({
           </button>
           */}
 
-          {/* Voice recorder button */}
-          <button
-            type="button"
-            onClick={() => onStartRecording?.()}
-            title="Record voice"
-            className="w-9 h-9 flex items-center justify-center rounded-xl text-gray-400 dark:text-white/40 hover:text-gray-700 dark:hover:text-white/80 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
-          >
-            <Mic size={18} />
-          </button>
-
           <button
             type="button"
             onClick={() => onToggleWebSearch?.()}
@@ -486,9 +370,8 @@ export default function ChatInput({
           </button>
         </div>
 
-          </div>
         </div>
-      )}
+      </div>
     </div>
   )
 }
