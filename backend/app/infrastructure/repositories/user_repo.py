@@ -1,9 +1,28 @@
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.infrastructure.database.context import set_request_tenant_id
+from app.infrastructure.database.models.document_model import DocumentModel
 from app.infrastructure.database.models.user_model import UserModel
+from app.orchestration.document_external_cleanup import (
+    ExternalCleanupFailureRecord,
+    cleanup_document_external_storage,
+)
+
+
+@dataclass
+class UserHardDeleteResult:
+    """Outcome of ``UserRepository.delete_user`` (DB user row removed last)."""
+
+    user_id: UUID
+    tenant_id: UUID
+    user_existed: bool
+    user_deleted: bool
+    private_documents_processed: int
+    external_failures: list[ExternalCleanupFailureRecord] = field(default_factory=list)
 
 
 class UserRepository:
@@ -154,4 +173,48 @@ class UserRepository:
                 current_desktop_session_id=None,
                 current_mobile_session_id=None,
             )
+        )
+
+    async def delete_user(self, user_id: UUID, tenant_id: UUID) -> UserHardDeleteResult:
+        """Hard-delete a user: private-scope documents (blob + search), then user row (DB cascades)."""
+        await set_request_tenant_id(self._session, tenant_id)
+        user = await self.get_by_id(user_id, tenant_id)
+        if not user:
+            return UserHardDeleteResult(
+                user_id=user_id,
+                tenant_id=tenant_id,
+                user_existed=False,
+                user_deleted=False,
+                private_documents_processed=0,
+                external_failures=[],
+            )
+
+        docs_result = await self._session.execute(
+            select(DocumentModel).where(
+                DocumentModel.user_id == user_id,
+                DocumentModel.tenant_id == tenant_id,
+                DocumentModel.scope == "private",
+            )
+        )
+        private_docs = list(docs_result.scalars().all())
+
+        external_failures: list[ExternalCleanupFailureRecord] = []
+        for doc in private_docs:
+            external_failures.extend(
+                cleanup_document_external_storage(
+                    document_id=doc.id,
+                    blob_path=doc.blob_path,
+                )
+            )
+
+        await self._session.delete(user)
+        await self._session.flush()
+
+        return UserHardDeleteResult(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            user_existed=True,
+            user_deleted=True,
+            private_documents_processed=len(private_docs),
+            external_failures=external_failures,
         )

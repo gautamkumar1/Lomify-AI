@@ -21,3 +21,9 @@ def init_sentry() -> None:
         integrations=[FastApiIntegration()],
         send_default_pii=False,
     )
+
+
+def set_sentry_user_context(*, user_id: str, email: str, tenant_id: str) -> None:
+    """Attach user and tenant context to the active Sentry scope for this request."""
+    sentry_sdk.set_user({"id": user_id, "email": email})
+    sentry_sdk.set_tag("tenant_id", tenant_id)

@@ -3,23 +3,26 @@ Uses same DocumentModel as documents but filtered to audio content types.
 Processing: upload to Blob under audio/ prefix → Celery transcription task → RAG pipeline."""
 from __future__ import annotations
 
+import json
 import logging
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
-from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
-from app.infrastructure.blob_storage import delete_document as blob_delete, upload_audio
+from app.infrastructure.blob_storage import upload_audio
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.infrastructure.document_extraction import AUDIO_CONTENT_TYPES, AUDIO_EXTENSIONS
+from app.orchestration.document_external_cleanup import cleanup_document_external_storage
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 logger = logging.getLogger(__name__)
@@ -258,7 +261,7 @@ async def delete_audio_file(
     document_id: UUID,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
-) -> None:
+) -> Response:
     """Delete audio file: remove from Blob, delete RAG chunks, delete DB row."""
     await set_request_tenant_id(session, current_user.tenant_id)
     result = await session.execute(
@@ -273,30 +276,64 @@ async def delete_audio_file(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "audio_not_found", "message": "Audio file not found"},
         )
-    if doc.blob_path:
-        try:
-            blob_delete(doc.blob_path)
-        except Exception as e:
-            logger.warning("Blob delete failed for %s: %s", doc.blob_path, e)
-    try:
-        search_delete_chunks(str(doc.id))
-    except Exception as e:
-        logger.warning("Azure Search delete chunks failed for %s: %s", doc.id, e)
+    external_failures = cleanup_document_external_storage(
+        document_id=doc.id,
+        blob_path=doc.blob_path,
+    )
 
     await session.delete(doc)
     await session.commit()
 
     ip, ua = _client_info(request)
-    audit_log(AuditEvent(
-        action="audio_delete",
-        outcome="success",
-        actor_id=current_user.id,
-        tenant_id=current_user.tenant_id,
-        resource_type="document",
-        resource_id=str(document_id),
-        ip=ip,
-        user_agent=ua,
-    ))
+    if external_failures:
+        audit_log(
+            AuditEvent(
+                action="audio_delete",
+                outcome="partial",
+                actor_id=current_user.id,
+                tenant_id=current_user.tenant_id,
+                resource_type="document",
+                resource_id=str(document_id),
+                details=json.dumps(
+                    {
+                        "code": "document_delete_partial",
+                        "external_failures": [
+                            {"document_id": str(f.document_id), "stage": f.stage, "detail": f.detail}
+                            for f in external_failures
+                        ],
+                    },
+                    default=str,
+                ),
+                ip=ip,
+                user_agent=ua,
+            )
+        )
+        return JSONResponse(
+            status_code=status.HTTP_207_MULTI_STATUS,
+            content={
+                "code": "document_delete_partial",
+                "message": "Audio document removed from the database but blob or search cleanup failed.",
+                "document_id": str(doc.id),
+                "external_failures": [
+                    {"document_id": str(f.document_id), "stage": f.stage, "detail": f.detail}
+                    for f in external_failures
+                ],
+            },
+        )
+
+    audit_log(
+        AuditEvent(
+            action="audio_delete",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+            resource_type="document",
+            resource_id=str(document_id),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 async def _run_transcription(

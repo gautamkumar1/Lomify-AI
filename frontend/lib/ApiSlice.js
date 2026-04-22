@@ -263,6 +263,16 @@ export const apiSlice = createApi({
         { type: "DashboardStats", id: "STATS" },
       ],
     }),
+    deleteBranch: builder.mutation({
+      query: (id) => ({
+        url: `/admin/branches/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [
+        { type: "Branches", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
+      ],
+    }),
 
     getTenants: builder.query({
       query: () => "/admin/tenants",
@@ -300,6 +310,17 @@ export const apiSlice = createApi({
         { type: "DashboardStats", id: "STATS" },
       ],
     }),
+    deleteTenant: builder.mutation({
+      query: (id) => ({
+        url: `/admin/tenants/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [
+        { type: "Tenants", id: "LIST" },
+        { type: "Branches", id: "LIST" },
+        { type: "DashboardStats", id: "STATS" },
+      ],
+    }),
 
     getTenantUsers: builder.query({
       query: (tenantId) => `/admin/tenants/${tenantId}/users`,
@@ -322,6 +343,19 @@ export const apiSlice = createApi({
         { type: "AdminUsers", id: arg.id },
         { type: "AdminUsers", id: `TENANT-${arg.tenant_id}` },
         { type: "Tenants", id: arg.tenant_id },
+        { type: "Tenants", id: "LIST" },
+      ],
+    }),
+    hardDeleteUser: builder.mutation({
+      query: ({ id, tenantId }) => ({
+        url: `/admin/users/${id}`,
+        method: "DELETE",
+        params: { tenant_id: tenantId },
+      }),
+      invalidatesTags: (result, error, arg) => [
+        { type: "AdminUsers", id: arg.id },
+        { type: "AdminUsers", id: `TENANT-${arg.tenantId}` },
+        { type: "Tenants", id: arg.tenantId },
         { type: "Tenants", id: "LIST" },
       ],
     }),
@@ -413,6 +447,14 @@ export const apiSlice = createApi({
     getConversation: builder.query({
       query: (conversationId) => `/chat/${conversationId}`,
 }),
+
+    deleteConversation: builder.mutation({
+      query: (conversationId) => ({
+        url: `/chat/${conversationId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["ChatHistory"],
+    }),
     
     getChatHistory: builder.query({
       query: () => "/chat/history",
@@ -491,11 +533,14 @@ export const {
   useGetBranchesQuery,
   useCreateBranchMutation,
   useUpdateBranchMutation,
+  useDeleteBranchMutation,
   useGetTenantsQuery,
   useCreateTenantMutation,
   useUpdateTenantMutation,
+  useDeleteTenantMutation,
   useGetTenantUsersQuery,
   useUpdateUserMutation,
+  useHardDeleteUserMutation,
   useInviteUserMutation,
   useGetAuditLogsQuery,
   useGetUsageStatsQuery,
@@ -505,6 +550,7 @@ export const {
   usePostChatMutation,
   usePostChatStreamMutation,
   useGetConversationQuery,
+  useDeleteConversationMutation,
   useGetChatHistoryQuery,
   useUploadDocumentMutation,
   useGetDocumentsQuery,

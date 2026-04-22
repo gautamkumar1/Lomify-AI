@@ -38,5 +38,12 @@ class TenantModel(Base, TimestampMixin):
     # Optional: for RLS, some setups use a single DB and tenant_id on rows
     # Here we have a tenants table and users.conversations etc. reference tenant_id
 
-    users = relationship("UserModel", back_populates="tenant", lazy="selectin")
+    # Let Postgres FK ondelete=CASCADE handle child user removal during tenant deletes.
+    # Without passive_deletes, SQLAlchemy may emit UPDATE users SET tenant_id=NULL first.
+    users = relationship(
+        "UserModel",
+        back_populates="tenant",
+        lazy="selectin",
+        passive_deletes=True,
+    )
     branch = relationship("BranchModel", lazy="selectin")

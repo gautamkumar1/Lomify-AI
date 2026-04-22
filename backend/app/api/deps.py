@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db
 from app.core.config import get_settings
+from app.core.sentry_config import set_sentry_user_context
 from app.core.security import decode_token
 from app.core.session_tokens import validate_access_session
 from app.domain.tenants.entities import Tenant
@@ -56,6 +57,7 @@ async def get_current_user_required(
     if not user.is_active:
         raise UnauthorizedError(detail="User account is disabled")
     validate_access_session(payload, user)
+    set_sentry_user_context(user_id=str(user.id), email=user.email, tenant_id=str(user.tenant_id))
     return user
 
 
@@ -88,6 +90,7 @@ async def get_current_user_optional(
         validate_access_session(payload, user)
     except UnauthorizedError:
         return None
+    set_sentry_user_context(user_id=str(user.id), email=user.email, tenant_id=str(user.tenant_id))
     return user
 
 

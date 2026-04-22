@@ -2,23 +2,28 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Trash2 } from 'lucide-react'
 import {
   useGetBranchesQuery,
   useGetTenantUsersQuery,
   useGetTenantsQuery,
+  useHardDeleteUserMutation,
   useInviteUserMutation,
+  useDeleteTenantMutation,
   useUpdateTenantMutation,
   useUpdateUserMutation,
 } from '@/lib/ApiSlice'
 import { PageWrapper } from '@/components/ui/page-wrapper'
 import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
+import ConfirmModal from '@/components/ui/confirm-modal'
+import { showError, showSuccess } from '@/lib/toast'
 
 export default function TenantDetailPage() {
   const { t } = useTranslation()
   const params = useParams()
+  const router = useRouter()
   const tenantId = params?.id
 
   const { data: tenantsData } = useGetTenantsQuery()
@@ -27,6 +32,8 @@ export default function TenantDetailPage() {
   const [updateTenant, { isLoading: isUpdatingTenant }] = useUpdateTenantMutation()
   const [updateUser, { isLoading: isUpdatingUser }] = useUpdateUserMutation()
   const [inviteUser, { isLoading: isInviting }] = useInviteUserMutation()
+  const [hardDeleteUser, { isLoading: isDeletingUser }] = useHardDeleteUserMutation()
+  const [deleteTenant, { isLoading: isDeletingTenant }] = useDeleteTenantMutation()
 
   const tenant = useMemo(
     () => (tenantsData?.tenants ?? []).find((tnt) => tnt.id === tenantId),
@@ -47,6 +54,7 @@ export default function TenantDetailPage() {
   const [inviteError, setInviteError] = useState('')
   const [tenantMessage, setTenantMessage] = useState('')
   const [error, setError] = useState('')
+  const [pendingDelete, setPendingDelete] = useState(null)
 
   const seedEditValues = () => {
     if (!tenant) return
@@ -88,6 +96,46 @@ export default function TenantDetailPage() {
       }).unwrap()
     } catch (err) {
       setError(err?.data?.detail || t('failedToUpdateUser') || 'Failed to update user')
+    }
+  }
+
+  const onHardDeleteUser = async (user) => {
+    if (!tenant || !user) return
+    try {
+      const result = await hardDeleteUser({ id: user.id, tenantId: tenant.id }).unwrap()
+      const failureCount = result?.external_failures?.length || 0
+      if (failureCount > 0) {
+        showError(
+          'SOMETHING_WENT_WRONG',
+          `User deleted, but ${failureCount} external cleanup step(s) failed.`
+        )
+      } else {
+        showSuccess('UPLOAD_SUCCESS', 'User deleted successfully')
+      }
+      setPendingDelete(null)
+    } catch (err) {
+      showError('SOMETHING_WENT_WRONG', err?.data?.detail || 'Failed to delete user')
+    }
+  }
+
+  const onHardDeleteTenant = async (tenantForDelete) => {
+    if (!tenant) return
+    const targetTenant = tenantForDelete || tenant
+    try {
+      const result = await deleteTenant(targetTenant.id).unwrap()
+      const failureCount = result?.external_failures?.length || 0
+      if (failureCount > 0) {
+        showError(
+          'SOMETHING_WENT_WRONG',
+          `Tenant deleted, but ${failureCount} external cleanup step(s) failed.`
+        )
+      } else {
+        showSuccess('UPLOAD_SUCCESS', 'Tenant deleted successfully')
+      }
+      setPendingDelete(null)
+      router.push('/admin/tenants')
+    } catch (err) {
+      showError('SOMETHING_WENT_WRONG', err?.data?.detail || 'Failed to delete tenant')
     }
   }
 
@@ -152,16 +200,28 @@ export default function TenantDetailPage() {
               <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">{t('tenantDetails') || 'Tenant Details'}</p>
             </div>
             {!editMode ? (
-              <button
-                type="button"
-                onClick={() => {
-                  seedEditValues()
-                  setEditMode(true)
-                }}
-                className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
-              >
-                {t('edit') || 'Edit'}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    seedEditValues()
+                    setEditMode(true)
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-zinc-700"
+                >
+                  {t('edit') || 'Edit'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingDelete({ type: 'tenant', payload: tenant })}
+                  disabled={isDeletingTenant}
+                  className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  title={t('delete') || 'Delete'}
+                  aria-label={`${t('delete') || 'Delete'} ${tenant.name}`}
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.8} />
+                </button>
+              </div>
             ) : (
               <div className="flex gap-2">
                 <button
@@ -280,16 +340,28 @@ export default function TenantDetailPage() {
                   <td className="px-5 py-3.5 text-gray-700 dark:text-zinc-300">{user.is_superuser ? (t('yes') || 'Yes') : (t('no') || 'No')}</td>
                   <td className="px-5 py-3.5 text-gray-500 dark:text-zinc-400">{user.created_at ? new Date(user.created_at).toLocaleString() : '-'}</td>
                   <td className="px-5 py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => onToggleUser(user)}
-                      disabled={isUpdatingUser}
-                      className={`px-2.5 py-1 rounded-md text-xs font-medium border border-gray-200 dark:border-zinc-700 bg-transparent transition-all duration-150 hover:bg-gray-100 dark:hover:bg-zinc-800 active:scale-95 ${
-                        user.is_active ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
-                      }`}
-                    >
-                      {user.is_active ? (t('deactivate') || 'Deactivate') : (t('activate') || 'Activate')}
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleUser(user)}
+                        disabled={isUpdatingUser}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium border border-gray-200 dark:border-zinc-700 bg-transparent transition-all duration-150 hover:bg-gray-100 dark:hover:bg-zinc-800 active:scale-95 ${
+                          user.is_active ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
+                        }`}
+                      >
+                        {user.is_active ? (t('deactivate') || 'Deactivate') : (t('activate') || 'Activate')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDelete({ type: 'user', payload: user })}
+                        disabled={isDeletingUser}
+                        className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        title={t('delete') || 'Delete'}
+                        aria-label={`${t('delete') || 'Delete'} ${user.email}`}
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.8} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -301,6 +373,29 @@ export default function TenantDetailPage() {
       {error ? (
         <p className="text-sm text-red-600 dark:text-red-400 mt-3">{error}</p>
       ) : null}
+      <ConfirmModal
+        open={!!pendingDelete}
+        title={t('delete') || 'Delete'}
+        description={
+          pendingDelete?.type === 'tenant'
+            ? `Delete tenant "${pendingDelete.payload?.name}" permanently? This cannot be undone.`
+            : pendingDelete?.type === 'user'
+              ? `Delete user "${pendingDelete.payload?.email}" permanently? This cannot be undone.`
+              : ''
+        }
+        confirmLabel={t('delete') || 'Delete'}
+        isLoading={isDeletingTenant || isDeletingUser}
+        onConfirm={() => {
+          if (pendingDelete?.type === 'tenant') {
+            return onHardDeleteTenant(pendingDelete.payload)
+          }
+          if (pendingDelete?.type === 'user') {
+            return onHardDeleteUser(pendingDelete.payload)
+          }
+          return undefined
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
         </div>
       </PageScrollLayout>
     </PageWrapper>

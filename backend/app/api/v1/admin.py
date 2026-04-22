@@ -1,5 +1,6 @@
 """Admin-only API (e.g. audit log access). Requires superuser."""
 
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -7,11 +8,14 @@ from uuid import UUID
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import JSONResponse
+from starlette.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentSuperuser
+from app.domain.audit import AuditEvent, audit_log
 from app.core.config import get_settings
 from app.core.cost import calculate_cost
 from app.core.dependencies import get_db
@@ -29,9 +33,9 @@ from app.api.v1.documents import DocumentItem, DocumentsListResponse
 from app.infrastructure.repositories.audit_repo import AuditRepository
 from app.infrastructure.repositories.invite_token_repo import InviteTokenRepository
 from app.shared.exceptions import BadRequestError, NotFoundError
-from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
-from app.infrastructure.blob_storage import delete_document as blob_delete_document
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
+from app.infrastructure.repositories.user_repo import UserRepository
+from app.orchestration.document_external_cleanup import cleanup_document_external_storage
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -203,6 +207,29 @@ class UpdateUserBody(BaseModel):
     is_active: bool
 
 
+class HardDeleteExternalFailureItem(BaseModel):
+    document_id: UUID
+    stage: str
+    detail: str
+
+
+class TenantHardDeleteAPIResponse(BaseModel):
+    tenant_id: UUID
+    tenant_existed: bool
+    tenant_deleted: bool
+    documents_processed: int
+    external_failures: list[HardDeleteExternalFailureItem]
+
+
+class UserHardDeleteAPIResponse(BaseModel):
+    user_id: UUID
+    tenant_id: UUID
+    user_existed: bool
+    user_deleted: bool
+    private_documents_processed: int
+    external_failures: list[HardDeleteExternalFailureItem]
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -259,8 +286,9 @@ async def _get_tenant_response_by_id(session: AsyncSession, tenant_id: UUID) -> 
 @router.post("/invite-user", response_model=MessageResponse)
 async def invite_user(
     body: InviteUserBody,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
+    current_user: CurrentSuperuser,
 ) -> MessageResponse:
     """Create an invite token and send email. Enforces tenant seat limit."""
     tenant_svc = TenantService(session)
@@ -289,6 +317,21 @@ async def invite_user(
     from app.core.email_templates import invite_email
     subject, html = invite_email(link)
     await send_email(to=body.email.lower().strip(), subject=subject, html_body=html)
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="invite_created",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=tenant.id,
+            resource_type="invite",
+            resource_id=body.email.lower().strip(),
+            details=json.dumps({"email": body.email.lower().strip(), "expires_at": expires_at.isoformat()}),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
     return MessageResponse(message="Invitation sent")
 
 
@@ -572,8 +615,9 @@ async def get_branch_detail(
 @router.post("/branches", response_model=BranchResponse)
 async def create_branch(
     body: CreateBranchBody,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
+    current_user: CurrentSuperuser,
 ) -> BranchResponse:
     svc = BranchService(session)
     normalized_name = body.name.strip()
@@ -589,6 +633,27 @@ async def create_branch(
         description=body.description,
         system_prompt=body.system_prompt,
     )
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="branch_create",
+            outcome="success",
+            actor_id=current_user.id,
+            resource_type="branch",
+            resource_id=str(created.id),
+            details=json.dumps(
+                {
+                    "name": created.name,
+                    "description": created.description,
+                    "is_active": created.is_active,
+                },
+                default=str,
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
     return BranchResponse.model_validate(created)
 
 
@@ -596,8 +661,9 @@ async def create_branch(
 async def update_branch(
     branch_id: UUID,
     body: UpdateBranchBody,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
+    current_user: CurrentSuperuser,
 ) -> BranchResponse:
     svc = BranchService(session)
 
@@ -619,7 +685,89 @@ async def update_branch(
     )
     if not updated:
         raise NotFoundError(detail="Branch not found")
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="branch_update",
+            outcome="success",
+            actor_id=current_user.id,
+            resource_type="branch",
+            resource_id=str(branch_id),
+            details=json.dumps(
+                {
+                    "name": updated.name,
+                    "description": updated.description,
+                    "is_active": updated.is_active,
+                },
+                default=str,
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
     return BranchResponse.model_validate(updated)
+
+
+@router.delete("/branches/{branch_id}", response_model=MessageResponse)
+async def delete_branch(
+    branch_id: UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    current_user: CurrentSuperuser,
+) -> MessageResponse:
+    """Delete a branch and branch-scoped documents. Blocks when tenants still reference the branch."""
+    svc = BranchService(session)
+    branch = await svc.get_by_id(branch_id)
+    if not branch:
+        raise NotFoundError(detail="Branch not found")
+
+    tenants = (
+        await session.execute(select(TenantModel).where(TenantModel.branch_id == branch_id))
+    ).scalars().all()
+    if tenants:
+        raise BadRequestError(detail="Cannot delete branch with active tenant assignments")
+
+    docs = (
+        await session.execute(
+            select(DocumentModel).where(
+                DocumentModel.scope == "branch",
+                DocumentModel.branch_id == branch_id,
+            )
+        )
+    ).scalars().all()
+    external_failures = []
+    for doc in docs:
+        external_failures.extend(
+            cleanup_document_external_storage(
+                document_id=doc.id,
+                blob_path=doc.blob_path,
+            )
+        )
+        await session.delete(doc)
+
+    await session.delete(branch)
+    await session.commit()
+
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="branch_delete",
+            outcome="partial" if external_failures else "success",
+            actor_id=current_user.id,
+            resource_type="branch",
+            resource_id=str(branch_id),
+            details=(
+                json.dumps({"external_failure_count": len(external_failures)}, default=str)
+                if external_failures
+                else None
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
+    return MessageResponse(message="Branch deleted")
 
 
 @router.get("/tenants", response_model=TenantsListResponse)
@@ -648,8 +796,9 @@ async def list_tenants(
 @router.post("/tenants", response_model=TenantResponse)
 async def create_tenant(
     body: CreateTenantBody,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
+    current_user: CurrentSuperuser,
 ) -> TenantResponse:
     svc = TenantService(session)
     branch_svc = BranchService(session)
@@ -678,6 +827,29 @@ async def create_tenant(
     tenant_response = await _get_tenant_response_by_id(session, created.id)
     if not tenant_response:
         raise NotFoundError(detail="Tenant not found")
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="tenant_create",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=created.id,
+            resource_type="tenant",
+            resource_id=str(created.id),
+            details=json.dumps(
+                {
+                    "name": created.name,
+                    "slug": created.slug,
+                    "branch_id": str(created.branch_id) if created.branch_id else None,
+                    "seat_limit": created.seat_limit,
+                },
+                default=str,
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
     return tenant_response
 
 
@@ -685,8 +857,9 @@ async def create_tenant(
 async def update_tenant(
     tenant_id: UUID,
     body: UpdateTenantBody,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
+    current_user: CurrentSuperuser,
 ) -> TenantResponse:
     svc = TenantService(session)
     branch_svc = BranchService(session)
@@ -729,7 +902,75 @@ async def update_tenant(
     tenant_response = await _get_tenant_response_by_id(session, tenant_id)
     if not tenant_response:
         raise NotFoundError(detail="Tenant not found")
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="tenant_update",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=tenant_id,
+            resource_type="tenant",
+            resource_id=str(tenant_id),
+            details=json.dumps(
+                {
+                    "updated_fields": update_payload,
+                },
+                default=str,
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
     return tenant_response
+
+
+@router.delete(
+    "/tenants/{tenant_id}",
+    response_model=TenantHardDeleteAPIResponse,
+    summary="Hard-delete a tenant (GDPR)",
+)
+async def admin_hard_delete_tenant(
+    tenant_id: UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    current_user: CurrentSuperuser,
+) -> TenantHardDeleteAPIResponse:
+    """Best-effort blob + Azure Search cleanup for all tenant documents, then DB cascade."""
+    svc = TenantService(session)
+    result = await svc.delete_tenant(tenant_id)
+    if not result.tenant_existed:
+        raise NotFoundError(detail="Tenant not found")
+    await session.commit()
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="tenant_hard_delete",
+            outcome="partial" if result.external_failures else "success",
+            actor_id=current_user.id,
+            tenant_id=tenant_id,
+            resource_type="tenant",
+            resource_id=str(tenant_id),
+            details=(
+                json.dumps({"external_failure_count": len(result.external_failures)}, default=str)
+                if result.external_failures
+                else None
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
+    return TenantHardDeleteAPIResponse(
+        tenant_id=result.tenant_id,
+        tenant_existed=result.tenant_existed,
+        tenant_deleted=result.tenant_deleted,
+        documents_processed=result.documents_processed,
+        external_failures=[
+            HardDeleteExternalFailureItem(document_id=f.document_id, stage=f.stage, detail=f.detail)
+            for f in result.external_failures
+        ],
+    )
 
 
 @router.patch("/tenants/{tenant_id}/otp", response_model=MessageResponse)
@@ -786,8 +1027,9 @@ async def list_tenant_users(
 async def update_user(
     user_id: UUID,
     body: UpdateUserBody,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
+    current_user: CurrentSuperuser,
 ) -> MessageResponse:
     tenant_svc = TenantService(session)
     tenant = await tenant_svc.get_by_id(body.tenant_id)
@@ -804,7 +1046,85 @@ async def update_user(
         tenant_id=body.tenant_id,
         is_active=body.is_active,
     )
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="user_update",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=body.tenant_id,
+            resource_type="user",
+            resource_id=str(user_id),
+            details=json.dumps(
+                {
+                    "changes": {
+                        "is_active": {
+                            "from": user.is_active,
+                            "to": body.is_active,
+                        }
+                    }
+                },
+                default=str,
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
     return MessageResponse(message="User updated")
+
+
+@router.delete(
+    "/users/{user_id}",
+    response_model=UserHardDeleteAPIResponse,
+    summary="Hard-delete a user (GDPR)",
+)
+async def admin_hard_delete_user(
+    user_id: UUID,
+    tenant_id: Annotated[UUID, Query(description="Tenant the user belongs to")],
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    current_user: CurrentSuperuser,
+) -> UserHardDeleteAPIResponse:
+    """Private-scope documents cleaned up externally, then user row (DB cascades)."""
+    tenant_svc = TenantService(session)
+    if not await tenant_svc.get_by_id(tenant_id):
+        raise NotFoundError(detail="Tenant not found")
+    repo = UserRepository(session)
+    result = await repo.delete_user(user_id, tenant_id)
+    if not result.user_existed:
+        raise NotFoundError(detail="User not found")
+    await session.commit()
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    audit_log(
+        AuditEvent(
+            action="user_hard_delete",
+            outcome="partial" if result.external_failures else "success",
+            actor_id=current_user.id,
+            tenant_id=tenant_id,
+            resource_type="user",
+            resource_id=str(user_id),
+            details=(
+                json.dumps({"external_failure_count": len(result.external_failures)}, default=str)
+                if result.external_failures
+                else None
+            ),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
+    return UserHardDeleteAPIResponse(
+        user_id=result.user_id,
+        tenant_id=result.tenant_id,
+        user_existed=result.user_existed,
+        user_deleted=result.user_deleted,
+        private_documents_processed=result.private_documents_processed,
+        external_failures=[
+            HardDeleteExternalFailureItem(document_id=f.document_id, stage=f.stage, detail=f.detail)
+            for f in result.external_failures
+        ],
+    )
 
 
 class BranchDocumentUploadItem(BaseModel):
@@ -996,11 +1316,12 @@ async def upload_branch_document_to_branch(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_branch_document(
+    request: Request,
     branch_id: UUID,
     document_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db)],
-    _superuser: CurrentSuperuser,
-) -> None:
+    current_user: CurrentSuperuser,
+) -> Response:
     """Delete a branch-scoped document. Admin only."""
     tenant = (
         await session.execute(select(TenantModel).where(TenantModel.branch_id == branch_id).limit(1))
@@ -1023,18 +1344,63 @@ async def delete_branch_document(
             detail={"code": "document_not_found", "message": "Branch document not found"},
         )
 
-    if doc.blob_path:
-        try:
-            blob_delete_document(doc.blob_path)
-        except Exception:
-            # Continue deleting DB + search chunks even if blob delete fails.
-            pass
-
-    try:
-        search_delete_chunks(str(doc.id))
-    except Exception:
-        # Continue DB delete if search cleanup fails.
-        pass
+    external_failures = cleanup_document_external_storage(
+        document_id=doc.id,
+        blob_path=doc.blob_path,
+    )
 
     await session.delete(doc)
     await session.commit()
+
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    tenant_id_for_audit = tenant.id if tenant else None
+    if external_failures:
+        audit_log(
+            AuditEvent(
+                action="branch_document_delete",
+                outcome="partial",
+                actor_id=current_user.id,
+                tenant_id=tenant_id_for_audit,
+                resource_type="document",
+                resource_id=str(document_id),
+                details=json.dumps(
+                    {
+                        "code": "document_delete_partial",
+                        "external_failures": [
+                            {"document_id": str(f.document_id), "stage": f.stage, "detail": f.detail}
+                            for f in external_failures
+                        ],
+                    },
+                    default=str,
+                ),
+                ip=ip,
+                user_agent=ua,
+            )
+        )
+        return JSONResponse(
+            status_code=status.HTTP_207_MULTI_STATUS,
+            content={
+                "code": "document_delete_partial",
+                "message": "Document removed from the database but blob or search cleanup failed.",
+                "document_id": str(doc.id),
+                "external_failures": [
+                    {"document_id": str(f.document_id), "stage": f.stage, "detail": f.detail}
+                    for f in external_failures
+                ],
+            },
+        )
+
+    audit_log(
+        AuditEvent(
+            action="branch_document_delete",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=tenant_id_for_audit,
+            resource_type="document",
+            resource_id=str(document_id),
+            ip=ip,
+            user_agent=ua,
+        )
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

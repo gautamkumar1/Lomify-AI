@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import {
   useCreateBranchMutation,
+  useDeleteBranchMutation,
   useGetBranchesQuery,
   useUpdateBranchMutation,
 } from '@/lib/ApiSlice'
@@ -19,9 +20,11 @@ import {
   Power,
   Pencil,
   ChevronRight,
+  Trash2,
 } from 'lucide-react'
+import ConfirmModal from '@/components/ui/confirm-modal'
 
-function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
+function BranchCard({ branch, onToggle, onEdit, onDelete, isUpdating, onNavigate, t }) {
   const active = branch.is_active
   return (
     <motion.div
@@ -131,6 +134,19 @@ function BranchCard({ branch, onToggle, onEdit, isUpdating, onNavigate, t }) {
           <Power className="w-3.5 h-3.5" strokeWidth={2} />
           {active ? (t('deactivate') || 'Deactivate') : (t('activate') || 'Activate')}
         </button>
+        <button
+          type="button"
+          disabled={isUpdating}
+          onClick={(e) => {
+            e.stopPropagation()
+            onDelete(branch)
+          }}
+          className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-red-600 border border-red-200 hover:bg-red-50 disabled:opacity-50"
+          title={t('delete') || 'Delete'}
+          aria-label={`${t('delete') || 'Delete'} ${branch.name}`}
+        >
+          <Trash2 className="w-4 h-4" strokeWidth={1.8} />
+        </button>
       </div>
     </motion.div>
   )
@@ -152,6 +168,7 @@ export default function BranchesPage() {
   const { data, isLoading } = useGetBranchesQuery()
   const [createBranch, { isLoading: isCreating }] = useCreateBranchMutation()
   const [updateBranch, { isLoading: isUpdating }] = useUpdateBranchMutation()
+  const [deleteBranch, { isLoading: isDeleting }] = useDeleteBranchMutation()
 
   const [showForm, setShowForm] = useState(false)
   const [showEditForm, setShowEditForm] = useState(false)
@@ -163,6 +180,7 @@ export default function BranchesPage() {
   const [editDescription, setEditDescription] = useState('')
   const [editSystemPrompt, setEditSystemPrompt] = useState('')
   const [error, setError] = useState('')
+  const [branchToDelete, setBranchToDelete] = useState(null)
 
   const branches = useMemo(() => data?.branches ?? [], [data])
   const activeBranches = useMemo(() => branches.filter((b) => b.is_active), [branches])
@@ -195,6 +213,16 @@ export default function BranchesPage() {
       await updateBranch({ id: branch.id, is_active: !branch.is_active }).unwrap()
     } catch (_err) {
       setError(t('failedToUpdateBranch') || 'Failed to update branch')
+    }
+  }
+
+  const onDelete = async (branch) => {
+    if (!branch) return
+    try {
+      await deleteBranch(branch.id).unwrap()
+      setBranchToDelete(null)
+    } catch (err) {
+      setError(err?.data?.detail || t('failedToUpdateBranch') || 'Failed to delete branch')
     }
   }
 
@@ -385,7 +413,8 @@ export default function BranchesPage() {
                       branch={branch}
                       onToggle={onToggle}
                       onEdit={onOpenEdit}
-                      isUpdating={isUpdating}
+                      onDelete={setBranchToDelete}
+                      isUpdating={isUpdating || isDeleting}
                       onNavigate={goBranch}
                       t={t}
                     />
@@ -408,7 +437,8 @@ export default function BranchesPage() {
                       branch={branch}
                       onToggle={onToggle}
                       onEdit={onOpenEdit}
-                      isUpdating={isUpdating}
+                      onDelete={setBranchToDelete}
+                      isUpdating={isUpdating || isDeleting}
                       onNavigate={goBranch}
                       t={t}
                     />
@@ -418,6 +448,19 @@ export default function BranchesPage() {
             </section>
           </div>
         )}
+        <ConfirmModal
+          open={!!branchToDelete}
+          title={t('delete') || 'Delete'}
+          description={
+            branchToDelete
+              ? `Delete branch "${branchToDelete.name}"? This cannot be undone and only works if no tenant is assigned to it.`
+              : ''
+          }
+          confirmLabel={t('delete') || 'Delete'}
+          isLoading={isDeleting}
+          onConfirm={() => onDelete(branchToDelete)}
+          onCancel={() => setBranchToDelete(null)}
+        />
       </PageScrollLayout>
     </PageWrapper>
   )

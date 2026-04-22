@@ -4,17 +4,18 @@ import { useTranslation } from 'react-i18next'
 import { useRouter } from 'next/navigation'
 import AppShell from '@/components/layout/AppShell'
 import { useChat } from '@/lib/ChatContext'
-import { useGetChatHistoryQuery } from '@/lib/ApiSlice'
+import { useDeleteConversationMutation, useGetChatHistoryQuery } from '@/lib/ApiSlice'
 import {
   MessageSquare, Plus, Search, X, Trash2,
   SlidersHorizontal, LayoutList, LayoutGrid, Star, CheckSquare, Square,
   ChevronDown,
 } from 'lucide-react'
-import { errorFromAPI } from '@/lib/toast'
+import { errorFromAPI, showError } from '@/lib/toast'
 import { motion, AnimatePresence } from 'framer-motion'
 import { LumaSpin } from '@/components/ui/luma-spin'
 import { PageWrapper, itemVariants } from '@/components/ui/page-wrapper'
 import { PageScrollLayout } from '@/components/ui/page-scroll-layout'
+import ConfirmModal from '@/components/ui/confirm-modal'
 
 // ─────────────────────────────────────────────
 // Helpers
@@ -209,6 +210,7 @@ export default function ChatHistoryPage() {
   const router = useRouter()
   const { activeChatId, openChat, deleteChat, startNewChat } = useChat()
   const { t } = useTranslation()
+  const [deleteConversation] = useDeleteConversationMutation()
 
   const [search,     setSearch]     = useState('')
   const [dateFilter, setDateFilter] = useState('All time')
@@ -219,6 +221,7 @@ export default function ChatHistoryPage() {
   const [selected,   setSelected]   = useState(new Set())
   const [pinnedIds,  setPinnedIds]  = useState(new Set())
   const [showFilters, setShowFilters] = useState(false)
+  const [pendingDeleteIds, setPendingDeleteIds] = useState([])
 
   const { data, isLoading, isError, error } = useGetChatHistoryQuery()
 
@@ -247,8 +250,27 @@ export default function ChatHistoryPage() {
     })
   }, [])
 
+  const handleDeleteConversation = useCallback(async (id) => {
+    try {
+      await deleteConversation(id).unwrap()
+    } catch (err) {
+      showError('SOMETHING_WENT_WRONG', err?.data?.detail || 'Failed to delete conversation')
+      return
+    }
+    deleteChat(id)
+  }, [deleteConversation, deleteChat])
+
   const handleBulkDelete = () => {
-    selected.forEach(id => deleteChat(id))
+    setPendingDeleteIds(Array.from(selected))
+  }
+
+  const handleConfirmDelete = async () => {
+    for (const id of pendingDeleteIds) {
+      // Keep sequence deterministic and preserve feedback per failure.
+      // eslint-disable-next-line no-await-in-loop
+      await handleDeleteConversation(id)
+    }
+    setPendingDeleteIds([])
     setSelected(new Set())
     setBulkMode(false)
   }
@@ -485,7 +507,7 @@ export default function ChatHistoryPage() {
                       session={session}
                       isActive={session.id === activeChatId}
                       onOpen={() => handleOpen(session.id)}
-                      onDelete={deleteChat}
+                      onDelete={(id) => setPendingDeleteIds([id])}
                       onPin={togglePin}
                       compact={compact}
                       bulkMode={bulkMode}
@@ -500,6 +522,18 @@ export default function ChatHistoryPage() {
         )}
 
       </PageScrollLayout>
+      <ConfirmModal
+        open={pendingDeleteIds.length > 0}
+        title={t('deleteChat') || 'Delete chat'}
+        description={
+          pendingDeleteIds.length > 1
+            ? `Delete ${pendingDeleteIds.length} chats permanently? This cannot be undone.`
+            : 'Delete this chat permanently? This cannot be undone.'
+        }
+        confirmLabel={t('delete') || 'Delete'}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDeleteIds([])}
+      />
       </PageWrapper>
     </AppShell>
   )

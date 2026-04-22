@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.responses import Response
 from pydantic import BaseModel, Field, conint
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,14 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
-from app.infrastructure.azure_search_service import delete_chunks_by_document_id as search_delete_chunks
-from app.infrastructure.blob_storage import delete_document as blob_delete_document
 from app.infrastructure.blob_storage import download_document
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.infrastructure.database.models.tenant_model import TenantModel
 from app.llm.errors import AzureOpenAIError
+from app.orchestration.document_external_cleanup import cleanup_document_external_storage
 from app.orchestration.retrieval_service import RetrievalService
 
 
@@ -278,7 +279,7 @@ async def delete_document(
     document_id: UUID,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
-) -> None:
+) -> Response:
     """Delete a document: remove from Blob, delete chunks in Azure Search, then delete DB row."""
     ip, user_agent = _client_info(request)
     await set_request_tenant_id(session, current_user.tenant_id)
@@ -319,17 +320,52 @@ async def delete_document(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "document_scope_forbidden", "message": "Document cannot be deleted from this endpoint"},
         )
-    if doc.blob_path:
-        try:
-            blob_delete_document(doc.blob_path)
-        except Exception as e:
-            logger.warning("Blob delete failed for %s: %s", doc.blob_path, e)
-    try:
-        search_delete_chunks(str(doc.id))
-    except Exception as e:
-        logger.warning("Azure Search delete chunks failed for document %s: %s", doc.id, e)
+    external_failures = cleanup_document_external_storage(
+        document_id=doc.id,
+        blob_path=doc.blob_path,
+    )
     await session.delete(doc)
     await session.commit()
+    if external_failures:
+        audit_log(
+            AuditEvent(
+                action="document_delete",
+                outcome="partial",
+                actor_id=current_user.id,
+                tenant_id=current_user.tenant_id,
+                resource_type="document",
+                resource_id=str(document_id),
+                details=json.dumps(
+                    {
+                        "code": "document_delete_partial",
+                        "external_failures": [
+                            {"document_id": str(f.document_id), "stage": f.stage, "detail": f.detail}
+                            for f in external_failures
+                        ],
+                    },
+                    default=str,
+                ),
+                ip=ip,
+                user_agent=user_agent,
+            )
+        )
+        logger.warning(
+            "Document deleted from DB with external cleanup failures",
+            extra={"document_id": str(document_id), "tenant_id": str(current_user.tenant_id)},
+        )
+        return JSONResponse(
+            status_code=status.HTTP_207_MULTI_STATUS,
+            content={
+                "code": "document_delete_partial",
+                "message": "Document removed from the database but blob or search cleanup failed.",
+                "document_id": str(doc.id),
+                "external_failures": [
+                    {"document_id": str(f.document_id), "stage": f.stage, "detail": f.detail}
+                    for f in external_failures
+                ],
+            },
+        )
+
     audit_log(
         AuditEvent(
             action="document_delete",
@@ -346,6 +382,7 @@ async def delete_document(
         "Document deleted",
         extra={"document_id": str(document_id), "tenant_id": str(current_user.tenant_id)},
     )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
@@ -410,6 +447,7 @@ async def search_documents(
     "/{document_id}/view",
 )
 async def view_document(
+    request: Request,
     document_id: UUID,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_db),
@@ -467,6 +505,19 @@ async def view_document(
 
     pdf_bytes = download_document(doc.blob_path)
     pdf_file = io.BytesIO(pdf_bytes)
+    ip, user_agent = _client_info(request)
+    audit_log(
+        AuditEvent(
+            action="document_view",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+            resource_type="document",
+            resource_id=str(document_id),
+            ip=ip,
+            user_agent=user_agent,
+        )
+    )
 
     return StreamingResponse(
         pdf_file,

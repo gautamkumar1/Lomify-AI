@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.infrastructure.database.context import set_request_tenant_id
+from app.infrastructure.database.models.document_model import DocumentModel
 from app.infrastructure.database.models.tenant_model import TenantModel
 
 
@@ -88,3 +90,20 @@ class TenantRepository:
             return None
         await self._session.refresh(updated_model)
         return updated_model
+
+    async def list_documents_for_tenant(self, tenant_id: UUID) -> list[DocumentModel]:
+        """All documents with this ``tenant_id`` (RLS requires tenant context)."""
+        await set_request_tenant_id(self._session, tenant_id)
+        result = await self._session.execute(
+            select(DocumentModel).where(DocumentModel.tenant_id == tenant_id)
+        )
+        return list(result.scalars().all())
+
+    async def delete_tenant(self, tenant_id: UUID) -> bool:
+        """Remove the tenant row; DB cascades remove related users, documents, etc."""
+        tenant = await self.get_by_id(tenant_id)
+        if not tenant:
+            return False
+        await self._session.delete(tenant)
+        await self._session.flush()
+        return True
