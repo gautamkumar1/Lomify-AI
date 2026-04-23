@@ -1,3 +1,4 @@
+import { LandingContentProvider } from '@/context/landingContentContext';
 import Navbar from '@/components/landing-layout/navbar';
 import { Footer } from '@/components/landing-layout/footer';
 import Pricing from '@/components/landing-section/pricing';
@@ -8,10 +9,12 @@ export const metadata = {
 
 export default function PricingPage() {
   return (
-    <div className="landing-page">
-      <Navbar />
-      <Pricing />
-      <Footer />
-    </div>
+    <LandingContentProvider>
+      <div className="landing-page">
+        <Navbar />
+        <Pricing />
+        <Footer />
+      </div>
+    </LandingContentProvider>
   );
 }

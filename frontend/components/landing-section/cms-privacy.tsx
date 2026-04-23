@@ -2,9 +2,18 @@
 import { useCMS } from '@/context/landingContentContext';
 
 export function CmsPrivacy() {
-  const title = useCMS('privacy', 'title', 'en', 'Privacy Policy');
-  const updated = useCMS('privacy', 'updated', 'en', 'Last updated: January 01, 2025');
-  const content = useCMS('privacy', 'content', 'en', 'This Privacy Policy describes Our policies and procedures on the collection, use and disclosure of Your information when You use the Service.');
+  const title = useCMS('privacy', 'title', {
+    en: 'Privacy Policy',
+    sv: 'Integritetspolicy',
+  });
+  const updated = useCMS('privacy', 'updated', {
+    en: 'Last updated: January 01, 2025',
+    sv: 'Senast uppdaterad: 1 januari 2025',
+  });
+  const content = useCMS('privacy', 'content', {
+    en: 'This Privacy Policy describes Our policies and procedures on the collection, use and disclosure of Your information when You use the Service.',
+    sv: 'Denna integritetspolicy beskriver våra riktlinjer och rutiner för insamling, användning och utlämning av er information när ni använder tjänsten.',
+  });
 
   return (
     <section className="mx-auto max-w-4xl px-4 py-16 md:py-28 lg:py-32">

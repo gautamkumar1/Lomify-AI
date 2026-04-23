@@ -5,7 +5,7 @@ import { CircleDot, Diamond, Blend, ChartNoAxesColumn } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/landing-ui/tabs';
 import { cn } from '@/lib/utils';
-import { useCMS } from '@/context/landingContentContext';
+import { useCMS, useLandingLanguage } from '@/context/landingContentContext';
 
 const TAB_ICONS = [CircleDot, Blend, Diamond, ChartNoAxesColumn];
 const TAB_IMAGES = [
@@ -16,28 +16,84 @@ const TAB_IMAGES = [
 ];
 
 export const Feature3 = () => {
-  const headline = useCMS('feature3', 'headline', 'en', 'Everything your team needs, in one platform');
-  const description = useCMS('feature3', 'description', 'en', 'Lomex AI brings together AI conversations, smart document handling, and persistent team memory into one powerful workspace — so your team can focus on outcomes, not tools.');
+  const { lang } = useLandingLanguage();
 
-  const tab1Title = useCMS('feature3', 'tab1_title', 'en', 'AI Conversations');
-  const tab1Desc = useCMS('feature3', 'tab1_desc', 'en', 'Chat with AI trained on your company data.');
-  const tab1ContentTitle = useCMS('feature3', 'tab1_content_title', 'en', 'An AI assistant that actually knows your business.');
-  const tab1ContentDesc = useCMS('feature3', 'tab1_content_desc', 'en', 'Ask questions, get answers, and automate workflows with an AI assistant trained on your company documents and data. No generic responses — only answers relevant to your organisation.');
+  const headline = useCMS('feature3', 'headline', {
+    en: 'Everything your team needs, in one platform',
+    sv: 'Allt ert team behöver, i en plattform',
+  });
+  const description = useCMS('feature3', 'description', {
+    en: 'Lomex AI brings together AI conversations, smart document handling, and persistent team memory into one powerful workspace — so your team can focus on outcomes, not tools.',
+    sv: 'Lomex AI samlar AI-konversationer, smart dokumenthantering och bestående teamminne i en kraftfull arbetsyta — så att teamet kan fokusera på resultat, inte verktyg.',
+  });
 
-  const tab2Title = useCMS('feature3', 'tab2_title', 'en', 'Smart Documents');
-  const tab2Desc = useCMS('feature3', 'tab2_desc', 'en', 'Upload and analyse documents in seconds.');
-  const tab2ContentTitle = useCMS('feature3', 'tab2_content_title', 'en', 'Turn any document into an interactive knowledge source.');
-  const tab2ContentDesc = useCMS('feature3', 'tab2_content_desc', 'en', 'Drag and drop PDFs, Word files, or spreadsheets — Lomex AI extracts key information, answers questions, and surfaces insights from your content instantly.');
+  const tab1Title = useCMS('feature3', 'tab1_title', {
+    en: 'AI Conversations',
+    sv: 'AI-konversationer',
+  });
+  const tab1Desc = useCMS('feature3', 'tab1_desc', {
+    en: 'Chat with AI trained on your company data.',
+    sv: 'Chatta med AI tränad på ert företags data.',
+  });
+  const tab1ContentTitle = useCMS('feature3', 'tab1_content_title', {
+    en: 'An AI assistant that actually knows your business.',
+    sv: 'En AI-assistent som verkligen känner ert företag.',
+  });
+  const tab1ContentDesc = useCMS('feature3', 'tab1_content_desc', {
+    en: 'Ask questions, get answers, and automate workflows with an AI assistant trained on your company documents and data. No generic responses — only answers relevant to your organisation.',
+    sv: 'Ställ frågor, få svar och automatisera arbetsflöden med en assistent tränad på era dokument och data. Inga generiska svar — bara svar som är relevanta för er organisation.',
+  });
 
-  const tab3Title = useCMS('feature3', 'tab3_title', 'en', 'Team Memory');
-  const tab3Desc = useCMS('feature3', 'tab3_desc', 'en', 'AI that never forgets context.');
-  const tab3ContentTitle = useCMS('feature3', 'tab3_content_title', 'en', 'Every interaction builds on the last.');
-  const tab3ContentDesc = useCMS('feature3', 'tab3_content_desc', 'en', 'Lomex AI remembers decisions, preferences, and context across your whole team — so you never have to repeat yourself and every conversation picks up where it left off.');
+  const tab2Title = useCMS('feature3', 'tab2_title', {
+    en: 'Smart Documents',
+    sv: 'Smarta dokument',
+  });
+  const tab2Desc = useCMS('feature3', 'tab2_desc', {
+    en: 'Upload and analyse documents in seconds.',
+    sv: 'Ladda upp och analysera dokument på sekunder.',
+  });
+  const tab2ContentTitle = useCMS('feature3', 'tab2_content_title', {
+    en: 'Turn any document into an interactive knowledge source.',
+    sv: 'Gör vilket dokument som helst till en interaktiv kunskapskälla.',
+  });
+  const tab2ContentDesc = useCMS('feature3', 'tab2_content_desc', {
+    en: 'Drag and drop PDFs, Word files, or spreadsheets — Lomex AI extracts key information, answers questions, and surfaces insights from your content instantly.',
+    sv: 'Dra och släpp PDF-filer, Word-dokument eller kalkylark — Lomex AI plockar ut nyckelinformation, svarar på frågor och lyfter fram insikter direkt.',
+  });
 
-  const tab4Title = useCMS('feature3', 'tab4_title', 'en', 'Voice & Audio');
-  const tab4Desc = useCMS('feature3', 'tab4_desc', 'en', 'From speech to structured notes automatically.');
-  const tab4ContentTitle = useCMS('feature3', 'tab4_content_title', 'en', 'Record, transcribe, and act — hands-free.');
-  const tab4ContentDesc = useCMS('feature3', 'tab4_content_desc', 'en', 'Upload audio files or record directly in the app. Lomex AI transcribes, summarises, and turns speech into structured notes and action items automatically.');
+  const tab3Title = useCMS('feature3', 'tab3_title', {
+    en: 'Team Memory',
+    sv: 'Teaminternminne',
+  });
+  const tab3Desc = useCMS('feature3', 'tab3_desc', {
+    en: 'AI that never forgets context.',
+    sv: 'AI som aldrig glömmer sammanhanget.',
+  });
+  const tab3ContentTitle = useCMS('feature3', 'tab3_content_title', {
+    en: 'Every interaction builds on the last.',
+    sv: 'Varje interaktion bygger vidare på den förra.',
+  });
+  const tab3ContentDesc = useCMS('feature3', 'tab3_content_desc', {
+    en: 'Lomex AI remembers decisions, preferences, and context across your whole team — so you never have to repeat yourself and every conversation picks up where it left off.',
+    sv: 'Lomex AI minns beslut, preferenser och sammanhang i hela teamet — så att ni slipper upprepa er och varje konversation fortsätter där den slutade.',
+  });
+
+  const tab4Title = useCMS('feature3', 'tab4_title', {
+    en: 'Voice & Audio',
+    sv: 'Röst och ljud',
+  });
+  const tab4Desc = useCMS('feature3', 'tab4_desc', {
+    en: 'From speech to structured notes automatically.',
+    sv: 'Från tal till strukturerade anteckningar automatiskt.',
+  });
+  const tab4ContentTitle = useCMS('feature3', 'tab4_content_title', {
+    en: 'Record, transcribe, and act — hands-free.',
+    sv: 'Spela in, transkribera och agera — helt handsfree.',
+  });
+  const tab4ContentDesc = useCMS('feature3', 'tab4_content_desc', {
+    en: 'Upload audio files or record directly in the app. Lomex AI transcribes, summarises, and turns speech into structured notes and action items automatically.',
+    sv: 'Ladda upp ljudfiler eller spela in direkt i appen. Lomex AI transkriberar, sammanfattar och omvandlar tal till strukturerade anteckningar och åtgärdspunkter automatiskt.',
+  });
 
   const FEATURES = [
     {
@@ -79,6 +135,7 @@ export const Feature3 = () => {
         </div>
 
         <Tabs
+          key={lang}
           defaultValue={tab1Title}
           orientation="vertical"
           className="mt-8 flex gap-4 max-lg:flex-col-reverse md:mt-12 lg:mt-20"

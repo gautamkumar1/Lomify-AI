@@ -3,15 +3,33 @@ import { Bug, Bell, Sparkles } from 'lucide-react';
 import { useCMS } from '@/context/landingContentContext';
 
 export const Feature1 = () => {
-  const headline = useCMS('feature1', 'headline', 'en', 'Built for teams that want to work smarter');
-  const description = useCMS('feature1', 'description', 'en', 'Lomex AI combines intelligent automation with seamless collaboration tools — so your team spends less time on repetitive work and more time creating real value.');
-  const stat1Value = useCMS('feature1', 'stat1_value', 'en', '3x');
-  const stat1Label = useCMS('feature1', 'stat1_label', 'en', 'Faster task completion');
-  const stat2Value = useCMS('feature1', 'stat2_value', 'en', '85%');
-  const stat2Label = useCMS('feature1', 'stat2_label', 'en', 'Time saved on routine work');
-  const stat3Value = useCMS('feature1', 'stat3_value', 'en', '24/7');
-  const stat3Label = useCMS('feature1', 'stat3_label', 'en', 'AI always available');
-  const footnote = useCMS('feature1', 'footnote', 'en', '*based on average feedback across all active teams');
+  const headline = useCMS('feature1', 'headline', {
+    en: 'Built for teams that want to work smarter',
+    sv: 'Byggt för team som vill arbeta smartare',
+  });
+  const description = useCMS('feature1', 'description', {
+    en: 'Lomex AI combines intelligent automation with seamless collaboration tools — so your team spends less time on repetitive work and more time creating real value.',
+    sv: 'Lomex AI kombinerar intelligent automation med smidiga samarbetsverktyg — så att teamet lägger mindre tid på repetitivt arbete och mer på värdeskapande.',
+  });
+  const stat1Value = useCMS('feature1', 'stat1_value', { en: '3x', sv: '3x' });
+  const stat1Label = useCMS('feature1', 'stat1_label', {
+    en: 'Faster task completion',
+    sv: 'Snabbare uppgiftsgenomförande',
+  });
+  const stat2Value = useCMS('feature1', 'stat2_value', { en: '85%', sv: '85%' });
+  const stat2Label = useCMS('feature1', 'stat2_label', {
+    en: 'Time saved on routine work',
+    sv: 'Tid sparad på rutinarbete',
+  });
+  const stat3Value = useCMS('feature1', 'stat3_value', { en: '24/7', sv: '24/7' });
+  const stat3Label = useCMS('feature1', 'stat3_label', {
+    en: 'AI always available',
+    sv: 'AI alltid tillgänglig',
+  });
+  const footnote = useCMS('feature1', 'footnote', {
+    en: '*based on average feedback across all active teams',
+    sv: '*baserat på genomsnittlig återkoppling från aktiva team',
+  });
 
   const ITEMS = [
     { value: stat1Value, label: stat1Label, icon: Sparkles },

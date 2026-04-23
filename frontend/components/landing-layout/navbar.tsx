@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,6 +9,8 @@ import { ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/landing-ui/button';
 import { ThemeToggle } from '@/components/landing-layout/theme-toggle';
+import { LandingLanguageToggle } from '@/components/landing-layout/landing-language-toggle';
+import { useLandingLanguage } from '@/context/landingContentContext';
 import { LomexAILogo } from '@/Icons/Icons';
 import {
   NavigationMenu,
@@ -24,6 +26,7 @@ const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const pathname = usePathname();
+  const { lang } = useLandingLanguage();
 
   useEffect(() => {
     if (isMenuOpen) {
@@ -38,28 +41,57 @@ const Navbar = () => {
     };
   }, [isMenuOpen]);
 
-  const ITEMS = [
-    {
-      label: 'Product',
-      href: '#feature1',
-      dropdownItems: [
-        {
-          title: 'Feature1',
-          href: '/#feature1',
-          description:
-            'Lomex AI is built on the habits that make the best product teams successful',
-        },
-        {
-          title: 'Feature3',
-          href: '/#feature3',
-          description: 'Streamline your feature development with Lomex AI',
-        },
-      ],
-    },
-    { label: 'About us', href: '/about' },
-    { label: 'FAQ', href: '/faq' },
-    { label: 'Contact', href: '/contact' },
-  ];
+  const ITEMS = useMemo(
+    () =>
+      lang === 'sv'
+        ? [
+            {
+              label: 'Produkt',
+              href: '#feature1',
+              dropdownItems: [
+                {
+                  title: 'Funktion 1',
+                  href: '/#feature1',
+                  description:
+                    'Lomex AI bygger på arbetssätt som gör de bästa produktteamen framgångsrika',
+                },
+                {
+                  title: 'Funktion 3',
+                  href: '/#feature3',
+                  description:
+                    'Effektivisera funktionsutvecklingen med Lomex AI',
+                },
+              ],
+            },
+            { label: 'Om oss', href: '/about' },
+            { label: 'FAQ', href: '/faq' },
+            { label: 'Kontakt', href: '/contact' },
+          ]
+        : [
+            {
+              label: 'Product',
+              href: '#feature1',
+              dropdownItems: [
+                {
+                  title: 'Feature1',
+                  href: '/#feature1',
+                  description:
+                    'Lomex AI is built on the habits that make the best product teams successful',
+                },
+                {
+                  title: 'Feature3',
+                  href: '/#feature3',
+                  description:
+                    'Streamline your feature development with Lomex AI',
+                },
+              ],
+            },
+            { label: 'About us', href: '/about' },
+            { label: 'FAQ', href: '/faq' },
+            { label: 'Contact', href: '/contact' },
+          ],
+    [lang],
+  );
 
   const bgColor =
     pathname === '/about'
@@ -136,11 +168,14 @@ const Navbar = () => {
               href="/login"
               className={`transition-opacity duration-300 ${isMenuOpen ? 'max-lg:pointer-events-none max-lg:opacity-0' : 'opacity-100'}`}
             >
-              <Button variant="outline">Login</Button>
+              <Button variant="outline">
+                {lang === 'sv' ? 'Logga in' : 'Login'}
+              </Button>
             </Link>
             <div
-              className={`transition-opacity duration-300 ${isMenuOpen ? 'max-lg:pointer-events-none max-lg:opacity-0' : 'opacity-100'}`}
+              className={`flex items-center gap-2 transition-opacity duration-300 ${isMenuOpen ? 'max-lg:pointer-events-none max-lg:opacity-0' : 'opacity-100'}`}
             >
+              <LandingLanguageToggle />
               <ThemeToggle />
             </div>
 
@@ -149,7 +184,9 @@ const Navbar = () => {
               className="text-muted-foreground relative flex size-8 lg:hidden"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
             >
-              <span className="sr-only">Open main menu</span>
+              <span className="sr-only">
+                {lang === 'sv' ? 'Öppna huvudmeny' : 'Open main menu'}
+              </span>
               <div className="absolute top-1/2 left-1/2 block w-[18px] -translate-x-1/2 -translate-y-1/2">
                 <span
                   aria-hidden="true"
@@ -186,9 +223,13 @@ const Navbar = () => {
             onClick={() => setIsMenuOpen(false)}
           >
             <Button size="sm" className="w-full" variant="outline">
-              Login
+              {lang === 'sv' ? 'Logga in' : 'Login'}
             </Button>
           </Link>
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <LandingLanguageToggle />
+            <ThemeToggle />
+          </div>
         </div>
         <nav className="mt-3 flex flex-1 flex-col gap-6">
           {ITEMS.map((link) =>

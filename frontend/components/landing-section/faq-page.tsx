@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   Accordion,
@@ -11,123 +11,26 @@ import {
 import { Button } from '../landing-ui/button';
 
 import { cn } from '@/lib/utils';
-
-type Category = 'Support' | 'Account' | 'Features' | 'Security' | 'Other';
-
-interface FAQItem {
-  question: string;
-  answer: string;
-  category: Category;
-}
-
-const faqItems: FAQItem[] = [
-  {
-    category: 'Support',
-    question: 'Is there a free version?',
-    answer:
-      'Yes! Lomex AI offers a free trial so you can explore the platform before committing. The trial gives you access to core features — AI chat, document uploads, and team memory — for a set period.',
-  },
-  {
-    category: 'Support',
-    question: 'How does billing work?',
-    answer:
-      'After your trial, you can choose a plan that fits your team size and needs. We prefer to discuss pricing directly with you to find the right fit. Contact us and we will get back to you promptly.',
-  },
-  {
-    category: 'Support',
-    question: 'How do I get help if I have a problem?',
-    answer:
-      'Our support team is available by email and through the in-app chat. We aim to respond to all queries within one business day.',
-  },
-  {
-    category: 'Account',
-    question: 'How do I invite team members?',
-    answer:
-      'Go to Settings, then Team, and enter your colleagues email addresses. They will receive an invitation link to join your workspace immediately.',
-  },
-  {
-    category: 'Account',
-    question: 'Can I change my email or password?',
-    answer:
-      'Yes. Navigate to Settings then Account to update your email address, password, or other profile details at any time.',
-  },
-  {
-    category: 'Account',
-    question: 'What happens if I forget my password?',
-    answer:
-      'Click Forgot password on the login page and we will send a reset link to your registered email address within a few minutes.',
-  },
-  {
-    category: 'Features',
-    question: 'What AI models does Lomex AI use?',
-    answer:
-      'Lomex AI uses leading large language models to power its assistant features. The models are updated regularly as better versions become available, ensuring you always have access to the best AI.',
-  },
-  {
-    category: 'Features',
-    question: 'Can I upload my own documents?',
-    answer:
-      'Yes. You can upload PDFs, Word documents, spreadsheets, and other common file types. The AI will index them so you can ask questions and get answers directly from your own content.',
-  },
-  {
-    category: 'Features',
-    question: 'Does Lomex AI support voice and audio?',
-    answer:
-      'Yes. You can upload audio files or record directly in the app. Lomex AI transcribes the audio, produces a summary, and can extract action items automatically.',
-  },
-  {
-    category: 'Security',
-    question: 'How is my data protected?',
-    answer:
-      'All data is encrypted in transit using TLS and at rest using AES-256 encryption. Access is controlled by role-based permissions and we conduct regular security audits.',
-  },
-  {
-    category: 'Security',
-    question: 'Does Lomex AI use my data to train AI models?',
-    answer:
-      'No. Your data is private to your organisation and is never used to train shared AI models. We maintain strict data isolation between all customers.',
-  },
-  {
-    category: 'Security',
-    question: 'Where is my data stored?',
-    answer:
-      'Data is stored on secure, EU-based servers in compliance with GDPR requirements. We do not transfer your data outside the European Economic Area without your explicit consent.',
-  },
-  {
-    category: 'Other',
-    question: 'Is Lomex AI available in Swedish?',
-    answer:
-      'Yes. The platform is fully available in both Swedish and English. Language can be switched in your account settings at any time.',
-  },
-  {
-    category: 'Other',
-    question: 'Can I request new features?',
-    answer:
-      'Absolutely. We actively gather feedback from our users to shape the product roadmap. Use the feedback button in the app or contact us directly to share your ideas.',
-  },
-  {
-    category: 'Other',
-    question: 'What does the roadmap look like?',
-    answer:
-      'We are continuously developing Lomex AI. Upcoming features include deeper integrations with common business tools, advanced analytics, and expanded multilingual support. Stay tuned for updates.',
-  },
-];
-
-const categories: Category[] = [
-  'Support',
-  'Account',
-  'Features',
-  'Security',
-  'Other',
-];
+import {
+  FAQ_CATEGORIES,
+  getFaqPageCopy,
+  type FaqCategory,
+} from '@/lib/landingFaqPageCopy';
+import { useLandingLanguage } from '@/context/landingContentContext';
 
 const TOP_PADDING = 300;
 
 export const FAQPage = () => {
-  const [activeCategory, setActiveCategory] = useState<Category>('Support');
+  const { lang } = useLandingLanguage();
+  const copy = useMemo(
+    () => getFaqPageCopy(lang === 'sv' ? 'sv' : 'en'),
+    [lang],
+  );
+
+  const [activeCategory, setActiveCategory] = useState<FaqCategory>('Support');
   const observerRef = useRef<IntersectionObserver | null>(null);
   const isScrollingRef = useRef(false);
-  const categoryRefs = useRef<Record<Category, HTMLDivElement | null>>({
+  const categoryRefs = useRef<Record<FaqCategory, HTMLDivElement | null>>({
     Support: null,
     Account: null,
     Features: null,
@@ -166,7 +69,9 @@ export const FAQPage = () => {
           );
 
           if (entry) {
-            const category = entry.target.getAttribute('data-category') as Category;
+            const category = entry.target.getAttribute(
+              'data-category',
+            ) as FaqCategory;
             if (category) {
               setActiveCategory(category);
             }
@@ -200,7 +105,7 @@ export const FAQPage = () => {
     };
   }, [setupObserver]);
 
-  const handleCategoryClick = (category: Category) => {
+  const handleCategoryClick = (category: FaqCategory) => {
     setActiveCategory(category);
     isScrollingRef.current = true;
 
@@ -219,17 +124,16 @@ export const FAQPage = () => {
       <div className="container max-w-4xl">
         <div className="text-center">
           <h1 className="text-center text-4xl font-semibold tracking-tight sm:text-5xl">
-            {"We've got answers"}
+            {copy.title}
           </h1>
           <p className="text-muted-foreground mx-auto mt-4 max-w-xl text-center text-balance">
-            Everything you need to know about Lomex AI. Can&apos;t find what
-            you&apos;re looking for? Contact our support team.
+            {copy.subtitle}
           </p>
         </div>
 
         <div className="mt-8 grid max-w-5xl gap-8 md:mt-12 md:grid-cols-[200px_1fr] md:gap-12 lg:mt-16">
           <div className="sticky top-24 flex h-fit flex-col gap-4 max-md:hidden">
-            {categories.map((category) => (
+            {FAQ_CATEGORIES.map((category) => (
               <Button
                 variant="ghost"
                 key={category}
@@ -240,14 +144,14 @@ export const FAQPage = () => {
                     : 'font-normal hover:opacity-75'
                 }`}
               >
-                {category}
+                {copy.categoryLabels[category]}
               </Button>
             ))}
           </div>
 
           <div className="space-y-6">
-            {categories.map((category) => {
-              const categoryItems = faqItems.filter(
+            {FAQ_CATEGORIES.map((category) => {
+              const categoryItems = copy.items.filter(
                 (item) => item.category === category,
               );
               return (
@@ -268,7 +172,7 @@ export const FAQPage = () => {
                   <Accordion
                     type="single"
                     collapsible
-                    defaultValue={`${categories[0]}-0`}
+                    defaultValue={`${FAQ_CATEGORIES[0]}-0`}
                     className="w-full"
                   >
                     {categoryItems.map((item, i) => (

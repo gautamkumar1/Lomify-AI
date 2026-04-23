@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import Image from 'next/image';
 import Link from 'next/link';
@@ -20,39 +20,91 @@ import {
 } from '@/components/landing-ui/carousel';
 import type { CarouselApi } from '@/components/landing-ui/carousel';
 import { cn } from '@/lib/utils';
-import { useCMS } from '@/context/landingContentContext';
+import { useCMS, useLandingLanguage } from '@/context/landingContentContext';
 
 const FEATURE_ICONS = [CircleDot, Diamond, Blend, ChartNoAxesColumn];
-
-const SLIDES = [
-  { image: '/images/homepage/hero.webp', label: 'Kanban' },
-  { image: '/images/homepage/hero2.webp', label: 'Issues' },
-  { image: '/images/homepage/hero3.webp', label: 'Add Issues' },
-];
 
 const Hero = () => {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [api, setApi] = useState<CarouselApi>();
+  const { lang } = useLandingLanguage();
 
-  const headline = useCMS('hero', 'headline', 'en', 'Your team, powered by AI');
-  const subheadline = useCMS('hero', 'subheadline', 'en', 'Lomex AI is the intelligent workspace for AI chat, smart documents, and team memory.');
-  const ctaButton = useCMS('hero', 'cta_button', 'en', 'Get started');
+  const SLIDES = useMemo(
+    () =>
+      lang === 'sv'
+        ? [
+            { image: '/images/homepage/hero.webp', label: 'Kanban' },
+            { image: '/images/homepage/hero2.webp', label: 'Ärenden' },
+            { image: '/images/homepage/hero3.webp', label: 'Nytt ärende' },
+          ]
+        : [
+            { image: '/images/homepage/hero.webp', label: 'Kanban' },
+            { image: '/images/homepage/hero2.webp', label: 'Issues' },
+            { image: '/images/homepage/hero3.webp', label: 'Add Issues' },
+          ],
+    [lang],
+  );
+
+  const headline = useCMS('hero', 'headline', {
+    en: 'Your team, powered by AI',
+    sv: 'Ert team, drivet av AI',
+  });
+  const subheadline = useCMS('hero', 'subheadline', {
+    en: 'Lomex AI is the intelligent workspace for AI chat, smart documents, and team memory.',
+    sv: 'Lomex AI är den intelligenta arbetsytan för AI-chatt, smarta dokument och teamminne.',
+  });
+  const ctaButton = useCMS('hero', 'cta_button', {
+    en: 'Get started',
+    sv: 'Kom igång',
+  });
 
   const featureKeys = [
-    { titleKey: 'feature1_title', descKey: 'feature1_desc', defaultTitle: 'AI Conversations', defaultDesc: 'Chat with AI trained on your company data and documents.' },
-    { titleKey: 'feature2_title', descKey: 'feature2_desc', defaultTitle: 'Smart Documents', defaultDesc: 'Upload, search, and analyse documents instantly.' },
-    { titleKey: 'feature3_title', descKey: 'feature3_desc', defaultTitle: 'Team Memory', defaultDesc: 'AI that remembers context across your entire team.' },
-    { titleKey: 'feature4_title', descKey: 'feature4_desc', defaultTitle: 'Voice & Audio', defaultDesc: 'Transcribe, summarise, and act on voice inputs.' },
+    {
+      titleKey: 'feature1_title',
+      descKey: 'feature1_desc',
+      defaultTitle: { en: 'AI Conversations', sv: 'AI-konversationer' },
+      defaultDesc: {
+        en: 'Chat with AI trained on your company data and documents.',
+        sv: 'Chatta med AI tränad på ert företags data och dokument.',
+      },
+    },
+    {
+      titleKey: 'feature2_title',
+      descKey: 'feature2_desc',
+      defaultTitle: { en: 'Smart Documents', sv: 'Smarta dokument' },
+      defaultDesc: {
+        en: 'Upload, search, and analyse documents instantly.',
+        sv: 'Ladda upp, sök och analysera dokument direkt.',
+      },
+    },
+    {
+      titleKey: 'feature3_title',
+      descKey: 'feature3_desc',
+      defaultTitle: { en: 'Team Memory', sv: 'Teaminternminne' },
+      defaultDesc: {
+        en: 'AI that remembers context across your entire team.',
+        sv: 'AI som minns sammanhang i hela teamet.',
+      },
+    },
+    {
+      titleKey: 'feature4_title',
+      descKey: 'feature4_desc',
+      defaultTitle: { en: 'Voice & Audio', sv: 'Röst och ljud' },
+      defaultDesc: {
+        en: 'Transcribe, summarise, and act on voice inputs.',
+        sv: 'Transkribera, sammanfatta och agera på röstinmatning.',
+      },
+    },
   ];
 
-  const f1Title = useCMS('hero', 'feature1_title', 'en', featureKeys[0].defaultTitle);
-  const f1Desc = useCMS('hero', 'feature1_desc', 'en', featureKeys[0].defaultDesc);
-  const f2Title = useCMS('hero', 'feature2_title', 'en', featureKeys[1].defaultTitle);
-  const f2Desc = useCMS('hero', 'feature2_desc', 'en', featureKeys[1].defaultDesc);
-  const f3Title = useCMS('hero', 'feature3_title', 'en', featureKeys[2].defaultTitle);
-  const f3Desc = useCMS('hero', 'feature3_desc', 'en', featureKeys[2].defaultDesc);
-  const f4Title = useCMS('hero', 'feature4_title', 'en', featureKeys[3].defaultTitle);
-  const f4Desc = useCMS('hero', 'feature4_desc', 'en', featureKeys[3].defaultDesc);
+  const f1Title = useCMS('hero', 'feature1_title', featureKeys[0].defaultTitle);
+  const f1Desc = useCMS('hero', 'feature1_desc', featureKeys[0].defaultDesc);
+  const f2Title = useCMS('hero', 'feature2_title', featureKeys[1].defaultTitle);
+  const f2Desc = useCMS('hero', 'feature2_desc', featureKeys[1].defaultDesc);
+  const f3Title = useCMS('hero', 'feature3_title', featureKeys[2].defaultTitle);
+  const f3Desc = useCMS('hero', 'feature3_desc', featureKeys[2].defaultDesc);
+  const f4Title = useCMS('hero', 'feature4_title', featureKeys[3].defaultTitle);
+  const f4Desc = useCMS('hero', 'feature4_desc', featureKeys[3].defaultDesc);
 
   const features = [
     { title: f1Title, description: f1Desc, icon: FEATURE_ICONS[0] },
@@ -119,6 +171,7 @@ const Hero = () => {
             slides={SLIDES}
             className="mb-4! max-lg:hidden"
             api={api}
+            lang={lang}
           />
         </div>
 
@@ -136,7 +189,11 @@ const Hero = () => {
                   <div className="relative size-full min-h-[30rem] overflow-hidden rounded-t-xl">
                     <Image
                       src={slide.image}
-                      alt={`Lomex AI product interface showing ${slide.label}`}
+                      alt={
+                        lang === 'sv'
+                          ? `Lomex AI-gränssnitt: ${slide.label}`
+                          : `Lomex AI product interface showing ${slide.label}`
+                      }
                       fill
                       className="object-cover object-left-top"
                       priority={index === 0}
@@ -153,6 +210,7 @@ const Hero = () => {
         slides={SLIDES}
         className="mt-6 mb-8 lg:hidden"
         api={api}
+        lang={lang}
       />
     </section>
   );
@@ -163,6 +221,7 @@ interface SlideIndicatorProps {
   slides: Array<{ label: string }>;
   className?: string;
   api: CarouselApi | null;
+  lang: string;
 }
 
 const SlideIndicator = ({
@@ -170,11 +229,15 @@ const SlideIndicator = ({
   slides,
   className,
   api,
+  lang,
 }: SlideIndicatorProps) => {
+  const ofWord = lang === 'sv' ? 'av' : 'of';
   return (
     <div className={cn('flex flex-col items-center font-medium', className)}>
       <div className="">
-        <span className="text-sand-700">{currentSlide + 1} of 3 — </span>
+        <span className="text-sand-700">
+          {currentSlide + 1} {ofWord} 3 —{' '}
+        </span>
         <span className="text-primary">{slides[currentSlide].label}</span>
       </div>
       <div className="flex gap-2">
@@ -182,7 +245,11 @@ const SlideIndicator = ({
           <button
             key={index}
             onClick={() => api?.scrollTo(index)}
-            aria-label={`Go to slide ${index + 1}`}
+            aria-label={
+              lang === 'sv'
+                ? `Gå till bild ${index + 1}`
+                : `Go to slide ${index + 1}`
+            }
             className="py-2"
           >
             <div

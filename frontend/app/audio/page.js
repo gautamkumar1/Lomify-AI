@@ -382,6 +382,7 @@ export default function AudioPage() {
       <AudioTranscriptModal
         documentId={viewingDoc?.id}
         filename={viewingDoc?.name}
+        status={viewingDoc?.status}
         isOpen={!!viewingDoc}
         onClose={() => setViewingDoc(null)}
       />

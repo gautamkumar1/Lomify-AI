@@ -22,7 +22,7 @@ import {
   CarouselApi,
 } from '@/components/landing-ui/carousel';
 import { cn } from '@/lib/utils';
-import { useCMS } from '@/context/landingContentContext';
+import { useCMS, useLandingLanguage } from '@/context/landingContentContext';
 
 const TESTIMONIAL_IMAGES = [
   { image: '/images/homepage/testimonials/amy-chase.webp', className: 'object-top' },
@@ -35,30 +35,85 @@ const TESTIMONIAL_IMAGES = [
 export default function Testimonials() {
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
+  const { lang } = useLandingLanguage();
 
-  const headline = useCMS('testimonials', 'headline', 'en', 'Trusted by teams across Sweden');
-  const description = useCMS('testimonials', 'description', 'en', 'Lomex AI is trusted by teams across Sweden and beyond — helping organisations work smarter, move faster, and get more done with the power of AI.');
-  const ctaButton = useCMS('testimonials', 'cta_button', 'en', 'Get in touch with us');
+  const headline = useCMS('testimonials', 'headline', {
+    en: 'Trusted by teams across Sweden',
+    sv: 'Betrodd av team i hela Sverige',
+  });
+  const description = useCMS('testimonials', 'description', {
+    en: 'Lomex AI is trusted by teams across Sweden and beyond — helping organisations work smarter, move faster, and get more done with the power of AI.',
+    sv: 'Lomex AI används av team i Sverige och internationellt — och hjälper organisationer att arbeta smartare, snabbare och få mer gjort med AI.',
+  });
+  const ctaButton = useCMS('testimonials', 'cta_button', {
+    en: 'Get in touch with us',
+    sv: 'Kontakta oss',
+  });
 
-  const t1Quote = useCMS('testimonials', 't1_quote', 'en', 'Lomex AI has completely changed how our team handles information. We spend half the time finding answers now.');
-  const t1Author = useCMS('testimonials', 't1_author', 'en', 'Anna Lindström, Project Manager');
-  const t1Company = useCMS('testimonials', 't1_company', 'en', 'Nordic Solutions AB');
+  const t1Quote = useCMS('testimonials', 't1_quote', {
+    en: 'Lomex AI has completely changed how our team handles information. We spend half the time finding answers now.',
+    sv: 'Lomex AI har helt förändrat hur vårt team hanterar information. Vi lägger halva tiden på att hitta svar nu.',
+  });
+  const t1Author = useCMS('testimonials', 't1_author', {
+    en: 'Anna Lindström, Project Manager',
+    sv: 'Anna Lindström, projektledare',
+  });
+  const t1Company = useCMS('testimonials', 't1_company', {
+    en: 'Nordic Solutions AB',
+    sv: 'Nordic Solutions AB',
+  });
 
-  const t2Quote = useCMS('testimonials', 't2_quote', 'en', 'The document analysis alone is worth it. What used to take our team hours now takes minutes.');
-  const t2Author = useCMS('testimonials', 't2_author', 'en', 'Erik Björk & Sara Hansson, Founders');
-  const t2Company = useCMS('testimonials', 't2_company', 'en', 'Norr Ventures');
+  const t2Quote = useCMS('testimonials', 't2_quote', {
+    en: 'The document analysis alone is worth it. What used to take our team hours now takes minutes.',
+    sv: 'Själva dokumentanalysen är värd priset. Det som tog timmar tar nu minuter.',
+  });
+  const t2Author = useCMS('testimonials', 't2_author', {
+    en: 'Erik Björk & Sara Hansson, Founders',
+    sv: 'Erik Björk och Sara Hansson, grundare',
+  });
+  const t2Company = useCMS('testimonials', 't2_company', {
+    en: 'Norr Ventures',
+    sv: 'Norr Ventures',
+  });
 
-  const t3Quote = useCMS('testimonials', 't3_quote', 'en', 'Having an AI that actually remembers our previous conversations and decisions is a genuine game-changer.');
-  const t3Author = useCMS('testimonials', 't3_author', 'en', 'Sara Hansson, Lead Engineer');
-  const t3Company = useCMS('testimonials', 't3_company', 'en', 'Norr Ventures');
+  const t3Quote = useCMS('testimonials', 't3_quote', {
+    en: 'Having an AI that actually remembers our previous conversations and decisions is a genuine game-changer.',
+    sv: 'Att ha en AI som verkligen minns våra tidigare samtal och beslut är en rejäl game changer.',
+  });
+  const t3Author = useCMS('testimonials', 't3_author', {
+    en: 'Sara Hansson, Lead Engineer',
+    sv: 'Sara Hansson, lead engineer',
+  });
+  const t3Company = useCMS('testimonials', 't3_company', {
+    en: 'Norr Ventures',
+    sv: 'Norr Ventures',
+  });
 
-  const t4Quote = useCMS('testimonials', 't4_quote', 'en', 'We onboarded our whole team in an afternoon. The interface is clean, fast, and just works.');
-  const t4Author = useCMS('testimonials', 't4_author', 'en', 'Magnus Eriksson, Operations');
-  const t4Company = useCMS('testimonials', 't4_company', 'en', 'Norrland Tech');
+  const t4Quote = useCMS('testimonials', 't4_quote', {
+    en: 'We onboarded our whole team in an afternoon. The interface is clean, fast, and just works.',
+    sv: 'Vi onboardade hela teamet på en eftermiddag. Gränssnittet är rent, snabbt och bara fungerar.',
+  });
+  const t4Author = useCMS('testimonials', 't4_author', {
+    en: 'Magnus Eriksson, Operations',
+    sv: 'Magnus Eriksson, drift',
+  });
+  const t4Company = useCMS('testimonials', 't4_company', {
+    en: 'Norrland Tech',
+    sv: 'Norrland Tech',
+  });
 
-  const t5Quote = useCMS('testimonials', 't5_quote', 'en', 'Lomex AI gives our consultants instant access to the right information, right when they need it.');
-  const t5Author = useCMS('testimonials', 't5_author', 'en', 'Lena Bergström, Managing Director');
-  const t5Company = useCMS('testimonials', 't5_company', 'en', 'Arctic Consulting Group');
+  const t5Quote = useCMS('testimonials', 't5_quote', {
+    en: 'Lomex AI gives our consultants instant access to the right information, right when they need it.',
+    sv: 'Lomex AI ger våra konsulter rätt information direkt när de behöver den.',
+  });
+  const t5Author = useCMS('testimonials', 't5_author', {
+    en: 'Lena Bergström, Managing Director',
+    sv: 'Lena Bergström, vd',
+  });
+  const t5Company = useCMS('testimonials', 't5_company', {
+    en: 'Arctic Consulting Group',
+    sv: 'Arctic Consulting Group',
+  });
 
   const TESTIMONIALS = [
     { quote: t1Quote, author: t1Author, company: t1Company, ...TESTIMONIAL_IMAGES[0] },
@@ -162,7 +217,11 @@ export default function Testimonials() {
                           : 'bg-background/40 hover:bg-background/60'
                       }`}
                       onClick={() => api?.scrollTo(index)}
-                      aria-label={`Go to testimonial ${index + 1}`}
+                      aria-label={
+                        lang === 'sv'
+                          ? `Gå till omdöme ${index + 1}`
+                          : `Go to testimonial ${index + 1}`
+                      }
                     />
                   ))}
                 </div>

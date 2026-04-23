@@ -62,6 +62,11 @@ class DocumentModel(Base):
         nullable=True,
         default=None,
     )
+    ai_insights: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        default=None,
+    )
     branch_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("branches.id", ondelete="SET NULL"),

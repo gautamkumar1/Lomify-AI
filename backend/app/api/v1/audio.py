@@ -1,33 +1,93 @@
-"""Audio file upload, list, and delete routes. 
+"""Audio file upload, list, and delete routes.
 Uses same DocumentModel as documents but filtered to audio content types.
 Processing: upload to Blob under audio/ prefix → Celery transcription task → RAG pipeline."""
 from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from openai import (
+    APIConnectionError,
+    APIError,
+    APITimeoutError,
+    AsyncAzureOpenAI,
+    AuthenticationError,
+    RateLimitError,
+)
 from pydantic import BaseModel
-from starlette.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import Response
 
 from app.api.deps import CurrentUser
+from app.core.config import get_settings
 from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
 from app.infrastructure.blob_storage import upload_audio
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
 from app.infrastructure.document_extraction import AUDIO_CONTENT_TYPES, AUDIO_EXTENSIONS
+from app.infrastructure.database.session import async_session_maker
+from app.llm.errors import (
+    AzureOpenAIAuthError,
+    AzureOpenAIError,
+    AzureOpenAIRateLimitError,
+    AzureOpenAIServiceError,
+    AzureOpenAITimeoutError,
+)
 from app.orchestration.document_external_cleanup import cleanup_document_external_storage
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 logger = logging.getLogger(__name__)
 
-import os
+
+_INSIGHTS_SYSTEM_PROMPT = """You are an AI assistant that analyzes transcripts from voice recordings and meetings.
+Analyze the transcript and return insights in the following exact JSON structure:
+{
+  "summary": "2-3 sentence overview of what was discussed",
+  "key_topics": ["topic 1", "topic 2", "topic 3"],
+  "action_items": ["action 1", "action 2"],
+  "sentiment": {
+    "overall": "positive|neutral|negative|mixed",
+    "explanation": "one sentence explanation"
+  },
+  "strategic_insights": {
+    "what_was_decided": "One clear sentence on the key outcome. If nothing was decided, write null.",
+    "next_steps": [
+      {
+        "step": 1,
+        "title": "Short title",
+        "description": "Concrete actionable description of how to execute",
+        "owner": "Name or role if mentioned in transcript, otherwise null",
+        "timeline": "Urgency if mentioned in transcript (e.g. 'by Friday', 'this week'). If not mentioned, suggest one based on context (immediate / this week / this month)."
+      }
+    ],
+    "note": "Only include what is grounded in the transcript. For anything not explicitly mentioned, make a reasonable suggestion based on context and mark it as suggested."
+  }
+}
+Return ONLY valid JSON. No markdown, no backticks, no extra text."""
+
+
+def _map_openai_exception(err: Exception) -> AzureOpenAIError:
+    """Map OpenAI SDK errors to structured Azure OpenAI domain errors."""
+    if isinstance(err, APITimeoutError):
+        return AzureOpenAITimeoutError(str(err))
+    if isinstance(err, RateLimitError):
+        return AzureOpenAIRateLimitError(str(err))
+    if isinstance(err, AuthenticationError):
+        return AzureOpenAIAuthError(str(err))
+    if isinstance(err, APIConnectionError):
+        return AzureOpenAIServiceError(str(err), code="connection_error")
+    if isinstance(err, APIError):
+        return AzureOpenAIServiceError(str(err), code=getattr(err, "code", "api_error"))
+    if isinstance(err, AzureOpenAIError):
+        return err
+    return AzureOpenAIServiceError(str(err), code="unknown")
 
 
 def _detect_content_type(filename: str, provided: str | None) -> str:
@@ -75,6 +135,36 @@ class AudioTranscriptResponse(BaseModel):
     filename: str
     transcript: str
     status: str
+
+
+class InsightsRequest(BaseModel):
+    regenerate: bool = False
+
+
+def _format_insights_sse_chunk(chunk: str) -> str:
+    """Server-Sent Event line for insights stream: ``data: <json-encoded chunk>\\n\\n``."""
+    return f"data: {json.dumps(chunk)}\n\n"
+
+
+async def _persist_document_ai_insights(
+    *,
+    tenant_id: UUID,
+    document_id: UUID,
+    full_text: str,
+) -> None:
+    async with async_session_maker() as sess:
+        await set_request_tenant_id(sess, tenant_id)
+        result = await sess.execute(
+            select(DocumentModel).where(
+                DocumentModel.id == document_id,
+                DocumentModel.tenant_id == tenant_id,
+                DocumentModel.content_type.in_(AUDIO_CONTENT_TYPES),
+            )
+        )
+        row = result.scalars().first()
+        if row:
+            row.ai_insights = full_text
+            await sess.commit()
 
 
 @router.post("/upload", response_model=AudioUploadResponse)
@@ -252,6 +342,147 @@ async def get_audio_transcript(
         filename=doc.filename,
         transcript=transcript,
         status=doc.status,
+    )
+
+
+@router.post(
+    "/{document_id}/insights",
+    response_class=StreamingResponse,
+)
+async def stream_audio_insights(
+    request: Request,
+    document_id: UUID,
+    body: InsightsRequest,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """Stream AI-generated JSON insights from the transcript via SSE (``text/event-stream``).
+    Calls Azure OpenAI with ``AsyncAzureOpenAI`` and streaming when insights are not cached.
+    """
+    await set_request_tenant_id(session, current_user.tenant_id)
+
+    result = await session.execute(
+        select(DocumentModel).where(
+            DocumentModel.id == document_id,
+            DocumentModel.tenant_id == current_user.tenant_id,
+            DocumentModel.content_type.in_(AUDIO_CONTENT_TYPES),
+        )
+    )
+    doc = result.scalars().first()
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "audio_not_found", "message": "Audio file not found"},
+        )
+
+    transcript_text = (doc.transcript or "").strip()
+    if not transcript_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "transcript_unavailable",
+                "message": "Transcript not available yet",
+            },
+        )
+
+    cached_raw = doc.ai_insights
+    use_cache = (
+        cached_raw is not None
+        and str(cached_raw).strip() != ""
+        and not body.regenerate
+    )
+
+    cached_text = str(cached_raw).strip() if use_cache else ""
+
+    async def insights_event_generator():
+        ip, ua = _client_info(request)
+
+        if use_cache:
+            step = 512
+            text = cached_text
+            for i in range(0, len(text), step):
+                yield _format_insights_sse_chunk(text[i : i + step])
+            return
+
+        assembled: list[str] = []
+        settings = get_settings()
+        client = AsyncAzureOpenAI(
+            azure_endpoint=settings.azure_openai_endpoint.rstrip("/"),
+            api_key=settings.azure_openai_api_key,
+            api_version=settings.azure_openai_api_version,
+            timeout=30.0,
+        )
+        try:
+            stream = await client.chat.completions.create(
+                model=settings.azure_openai_deployment,
+                messages=[
+                    {"role": "system", "content": _INSIGHTS_SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": f"Analyze this transcript:\n\n{transcript_text}",
+                    },
+                ],
+                stream=True,
+                max_completion_tokens=settings.azure_openai_max_tokens,
+            )
+        except Exception as e:
+            mapped = _map_openai_exception(e)
+            yield _format_insights_sse_chunk(
+                json.dumps({"code": mapped.code, "message": mapped.message})
+            )
+            return
+
+        try:
+            async for event in stream:
+                try:
+                    choice = event.choices[0] if getattr(event, "choices", None) else None
+                    delta_text = ""
+                    if choice is not None and getattr(choice, "delta", None) is not None:
+                        delta_text = choice.delta.content or ""
+                    if delta_text:
+                        assembled.append(delta_text)
+                        yield _format_insights_sse_chunk(delta_text)
+                except Exception as inner:
+                    mapped = _map_openai_exception(inner)
+                    yield _format_insights_sse_chunk(
+                        json.dumps({"code": mapped.code, "message": mapped.message})
+                    )
+                    return
+        except Exception as e:
+            mapped = _map_openai_exception(e)
+            yield _format_insights_sse_chunk(
+                json.dumps({"code": mapped.code, "message": mapped.message})
+            )
+            return
+
+        full_text = "".join(assembled)
+        await _persist_document_ai_insights(
+            tenant_id=current_user.tenant_id,
+            document_id=document_id,
+            full_text=full_text,
+        )
+        audit_log(
+            AuditEvent(
+                action="audio_insights_generated",
+                outcome="success",
+                actor_id=current_user.id,
+                tenant_id=current_user.tenant_id,
+                resource_type="document",
+                resource_id=str(document_id),
+                ip=ip,
+                user_agent=ua,
+            )
+        )
+
+    headers = {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
+    return StreamingResponse(
+        insights_event_generator(),
+        media_type="text/event-stream",
+        headers=headers,
     )
 
 

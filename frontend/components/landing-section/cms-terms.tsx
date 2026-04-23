@@ -2,9 +2,18 @@
 import { useCMS } from '@/context/landingContentContext';
 
 export function CmsTerms() {
-  const title = useCMS('terms', 'title', 'en', 'Terms and Conditions');
-  const updated = useCMS('terms', 'updated', 'en', 'Last updated: January 01, 2025');
-  const content = useCMS('terms', 'content', 'en', 'Please read these terms and conditions carefully before using our service.');
+  const title = useCMS('terms', 'title', {
+    en: 'Terms and Conditions',
+    sv: 'Användarvillkor',
+  });
+  const updated = useCMS('terms', 'updated', {
+    en: 'Last updated: January 01, 2025',
+    sv: 'Senast uppdaterad: 1 januari 2025',
+  });
+  const content = useCMS('terms', 'content', {
+    en: 'Please read these terms and conditions carefully before using our service.',
+    sv: 'Läs dessa användarvillkor noggrant innan ni använder vår tjänst.',
+  });
 
   return (
     <section className="mx-auto max-w-4xl px-4 py-16 md:py-28 lg:py-32">

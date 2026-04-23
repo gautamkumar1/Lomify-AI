@@ -2,17 +2,25 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { X, Mic, Copy, Check } from 'lucide-react'
+import { X, Mic, Copy, Check, Sparkles } from 'lucide-react'
 import Cookies from 'js-cookie'
 import { API_BASE_URL } from '@/lib/ApiSlice'
 import { redirectToAuthUnlessOnSignIn } from '@/lib/authRedirect'
 import { LumaSpin } from '@/components/ui/luma-spin'
+import AudioInsightsModal from '@/components/audio/AudioInsightsModal'
 
-export default function AudioTranscriptModal({ documentId, filename, isOpen, onClose }) {
+export default function AudioTranscriptModal({
+  documentId,
+  filename,
+  status,
+  isOpen,
+  onClose,
+}) {
   const [transcript, setTranscript] = useState(null)
   const [loading, setLoading]       = useState(false)
   const [error, setError]           = useState(null)
   const [copied, setCopied]         = useState(false)
+  const [insightsOpen, setInsightsOpen] = useState(false)
 
   const authHeaders = useMemo(() => {
     const token = Cookies.get('access_token')
@@ -65,15 +73,20 @@ export default function AudioTranscriptModal({ documentId, filename, isOpen, onC
       setLoading(false)
       setTranscript(null)
       setCopied(false)
+      setInsightsOpen(false)
     }
   }, [isOpen])
 
   useEffect(() => {
     if (!isOpen) return
-    const h = (e) => { if (e.key === 'Escape') onClose?.() }
+    const h = (e) => {
+      if (e.key !== 'Escape') return
+      if (insightsOpen) setInsightsOpen(false)
+      else onClose?.()
+    }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, insightsOpen])
 
   const handleCopy = async () => {
     if (!transcript) return
@@ -128,6 +141,16 @@ export default function AudioTranscriptModal({ documentId, filename, isOpen, onC
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {status === 'READY' && (
+                  <button
+                    type="button"
+                    onClick={() => setInsightsOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:bg-violet-500/10 border border-violet-500/25 dark:border-violet-400/20 transition-all"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
+                    AI Insights
+                  </button>
+                )}
                 {/* Copy button */}
                 {transcript && (
                   <button
@@ -186,6 +209,11 @@ export default function AudioTranscriptModal({ documentId, filename, isOpen, onC
           </motion.div>
         </div>
       )}
+      <AudioInsightsModal
+        documentId={documentId}
+        isOpen={insightsOpen}
+        onClose={() => setInsightsOpen(false)}
+      />
     </AnimatePresence>
   )
 }
