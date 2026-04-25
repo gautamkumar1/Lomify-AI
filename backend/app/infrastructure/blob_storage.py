@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import logging
 import urllib.parse
+from datetime import datetime, timedelta, timezone
 
 from uuid import UUID
 
-from azure.storage.blob import BlobServiceClient, ContentSettings
+from azure.storage.blob import (
+    BlobSasPermissions,
+    BlobServiceClient,
+    ContentSettings,
+    generate_blob_sas,
+)
 
 from app.core.config import get_settings
 
@@ -126,3 +132,32 @@ def download_document(blob_path: str) -> bytes:
     container = client.get_container_client(container_name)
     blob = container.get_blob_client(blob_path)
     return blob.download_blob().readall()
+
+
+def generate_sas_url(blob_path: str, expiry_minutes: int = 60) -> str:
+    """Generate a read-only SAS URL for an existing blob path."""
+    settings = get_settings()
+    container_name = settings.azure_storage_container_documents
+    client = _get_client()
+
+    account_name = client.account_name
+    credential = getattr(client, "credential", None)
+    account_key = getattr(credential, "account_key", None)
+
+    if not account_name or not account_key:
+        raise ValueError("Storage account name/key could not be resolved from connection string")
+
+    blob_client = client.get_blob_client(container=container_name, blob=blob_path)
+    starts_on = datetime.now(timezone.utc)
+    expires_on = starts_on + timedelta(minutes=expiry_minutes)
+
+    sas_token = generate_blob_sas(
+        account_name=account_name,
+        container_name=container_name,
+        blob_name=blob_path,
+        account_key=account_key,
+        permission=BlobSasPermissions(read=True),
+        start=starts_on,
+        expiry=expires_on,
+    )
+    return f"{blob_client.url}?{sas_token}"

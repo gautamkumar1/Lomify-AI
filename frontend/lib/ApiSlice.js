@@ -17,6 +17,9 @@ export const API_BASE_URL = baseUrl;
 export const getDocumentViewUrl = (documentId) =>
   `${API_BASE_URL}/documents/${documentId}/view`;
 
+export const getDocumentUrlEndpoint = (documentId) =>
+  `${API_BASE_URL}/documents/${documentId}/url`;
+
 const baseQuery = fetchBaseQuery({
   baseUrl,
   prepareHeaders: (headers) => {

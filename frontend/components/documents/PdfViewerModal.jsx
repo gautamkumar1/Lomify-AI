@@ -2,18 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { X } from 'lucide-react'
+import { Download, X } from 'lucide-react'
 import Cookies from 'js-cookie'
 
-import { getDocumentViewUrl } from '@/lib/ApiSlice'
+import { getDocumentUrlEndpoint, getDocumentViewUrl } from '@/lib/ApiSlice'
 import { redirectToAuthUnlessOnSignIn } from '@/lib/authRedirect'
 import { LumaSpin } from '@/components/ui/luma-spin'
 
-export default function PdfViewerModal({ documentId, filename, isOpen, onClose }) {
+export default function PdfViewerModal({ documentId, filename, isOpen, onClose, scope }) {
   const [objectUrl, setObjectUrl] = useState(null)
   const [loading, setLoading] = useState(false)
   const [iframeLoaded, setIframeLoaded] = useState(false)
   const [error, setError] = useState(null)
+  const [isSasUrl, setIsSasUrl] = useState(false)
   const revokeObjectUrlRef = useRef(null)
 
   const authHeaders = useMemo(() => {
@@ -29,14 +30,59 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose }
 
     let cancelled = false
     let localUrl = null
+    let localIsSasUrl = false
 
     setLoading(true)
     setError(null)
     setObjectUrl(null)
     setIframeLoaded(false)
+    setIsSasUrl(false)
 
     ;(async () => {
       try {
+        if (scope === 'tenant' || scope === 'private') {
+          const res = await fetch(getDocumentUrlEndpoint(documentId), {
+            credentials: 'include',
+            headers: authHeaders,
+          })
+
+          if (res.status === 401) {
+            redirectToAuthUnlessOnSignIn({ notice: 'session_ended' })
+            return
+          }
+
+          if (!res.ok) {
+            let message = `Failed to load document URL (HTTP ${res.status})`
+            try {
+              const j = await res.json()
+              message = j?.detail?.message || j?.detail || j?.message || message
+            } catch {
+              const t = await res.text().catch(() => '')
+              if (t) message = t
+            }
+            throw new Error(message)
+          }
+
+          const payload = await res.json()
+          const sasUrl = payload?.url
+          if (!sasUrl) throw new Error('Missing signed URL in response')
+
+          if (cancelled) return
+
+          if (revokeObjectUrlRef.current) {
+            try {
+              URL.revokeObjectURL(revokeObjectUrlRef.current)
+            } catch {
+              // ignore cleanup errors
+            }
+          }
+          revokeObjectUrlRef.current = null
+          localIsSasUrl = true
+          setIsSasUrl(true)
+          setObjectUrl(sasUrl)
+          return
+        }
+
         const res = await fetch(getDocumentViewUrl(documentId), {
           credentials: 'include',
           headers: authHeaders,
@@ -90,17 +136,18 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose }
 
     return () => {
       cancelled = true
-      if (localUrl) URL.revokeObjectURL(localUrl)
+      if (localUrl && !localIsSasUrl) URL.revokeObjectURL(localUrl)
     }
-  }, [documentId, isOpen, authHeaders])
+  }, [documentId, isOpen, authHeaders, scope])
 
   useEffect(() => {
     if (isOpen) return
     setError(null)
     setLoading(false)
     setIframeLoaded(false)
+    setIsSasUrl(false)
     setObjectUrl((prev) => {
-      if (prev) {
+      if (prev && !isSasUrl) {
         try {
           URL.revokeObjectURL(prev)
         } catch {
@@ -110,7 +157,7 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose }
       revokeObjectUrlRef.current = null
       return null
     })
-  }, [isOpen])
+  }, [isOpen, isSasUrl])
 
   useEffect(() => {
     if (!isOpen) return
@@ -159,13 +206,27 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={close}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/8 transition-all shrink-0"
-              >
-                <X className="w-4 h-4" strokeWidth={2} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isSasUrl && objectUrl && (
+                  <a
+                    href={objectUrl}
+                    download={filename}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/8 transition-all shrink-0"
+                    title="Download"
+                  >
+                    <Download className="w-4 h-4" strokeWidth={2} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={close}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/8 transition-all shrink-0"
+                >
+                  <X className="w-4 h-4" strokeWidth={2} />
+                </button>
+              </div>
             </div>
 
             {/* Content */}
@@ -197,7 +258,7 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose }
                   )}
 
                   <iframe
-                    src={`${objectUrl}#toolbar=0`}
+                    src={isSasUrl ? objectUrl : `${objectUrl}#toolbar=0`}
                     title={filename || 'PDF document'}
                     type="application/pdf"
                     style={{ width: '100%', height: '100%', border: 'none', display: iframeLoaded ? 'block' : 'block' }}

@@ -3,11 +3,17 @@
 import { useState, useRef, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
+import Cookies from 'js-cookie'
 import AppShell from '@/components/layout/AppShell'
 import DocumentTable from '@/components/documents/DocumentTable'
 import PdfViewerModal from '@/components/documents/PdfViewerModal'
 import UploadModal from '@/components/ui/upload-modal'
-import { useUploadDocumentMutation, useGetDocumentsQuery, useDeleteDocumentMutation } from '@/lib/ApiSlice'
+import {
+  getDocumentUrlEndpoint,
+  useUploadDocumentMutation,
+  useGetDocumentsQuery,
+  useDeleteDocumentMutation,
+} from '@/lib/ApiSlice'
 import { Upload, Search } from 'lucide-react'
 import { showError, showSuccess, errorFromAPI } from '@/lib/toast'
 import { getToastMessage } from '@/lib/toastMessages'
@@ -41,6 +47,7 @@ export default function DocumentsPage() {
   const [modalOpen,   setModalOpen]   = useState(false)
   const [uploading,   setUploading]   = useState(false)
   const [viewingDoc,  setViewingDoc]  = useState(null)
+  const [downloadingDoc, setDownloadingDoc] = useState(null)
 
   const [uploadDocument] = useUploadDocumentMutation()
   const [deleteDocument] = useDeleteDocumentMutation()
@@ -86,8 +93,61 @@ export default function DocumentsPage() {
   ]
 
   const handleView = (doc) => {
-    setViewingDoc({ id: doc.id, filename: doc.name })
+    setViewingDoc({ id: doc.id, filename: doc.name, scope: doc.scope })
   }
+
+  useEffect(() => {
+    if (!downloadingDoc?.id) return
+
+    let cancelled = false
+
+    ;(async () => {
+      try {
+        const token = Cookies.get('access_token')
+        const res = await fetch(getDocumentUrlEndpoint(downloadingDoc.id), {
+          credentials: 'include',
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        })
+
+        if (!res.ok) {
+          let message = `Failed to fetch download URL (HTTP ${res.status})`
+          try {
+            const j = await res.json()
+            message = j?.detail?.message || j?.detail || j?.message || message
+          } catch {
+            const t = await res.text().catch(() => '')
+            if (t) message = t
+          }
+          throw new Error(message)
+        }
+
+        const payload = await res.json()
+        const url = payload?.url
+        const filename = payload?.filename || downloadingDoc.name || 'document.pdf'
+        if (!url) throw new Error('Download URL missing in response')
+
+        if (cancelled) return
+
+        const link = document.createElement('a')
+        link.href = url
+        link.download = filename
+        link.style.display = 'none'
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+      } catch (err) {
+        showError('DOWNLOAD_FAILED', err?.message || 'Failed to download document')
+      } finally {
+        if (!cancelled) setDownloadingDoc(null)
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [downloadingDoc])
 
   const searchedDocs           = allDocs.filter((d) => d.name.toLowerCase().includes(search.toLowerCase()))
   const tenantDocuments        = searchedDocs.filter((d) => d.scope === 'tenant')
@@ -249,6 +309,7 @@ export default function DocumentsPage() {
                     onDelete={handleDelete}
                     onUpload={() => setModalOpen(true)}
                     onView={handleView}
+                    onDownload={(doc) => setDownloadingDoc(doc)}
                   />
                 </div>
               )}
@@ -274,6 +335,7 @@ export default function DocumentsPage() {
                     onDelete={handleDelete}
                     onUpload={() => setModalOpen(true)}
                     onView={handleView}
+                    onDownload={(doc) => setDownloadingDoc(doc)}
                   />
                 </div>
               )}
@@ -285,6 +347,7 @@ export default function DocumentsPage() {
                     onDelete={handleDelete}
                     onUpload={() => setModalOpen(true)}
                     onView={handleView}
+                    onDownload={(doc) => setDownloadingDoc(doc)}
                   />
                 </div>
               )}
@@ -321,6 +384,7 @@ export default function DocumentsPage() {
       <PdfViewerModal
         documentId={viewingDoc?.id}
         filename={viewingDoc?.filename}
+        scope={viewingDoc?.scope}
         isOpen={!!viewingDoc}
         onClose={() => setViewingDoc(null)}
       />

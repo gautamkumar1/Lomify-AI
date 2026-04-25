@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { DocumentIcon } from '@/Icons/Icons'
 import {
   Trash2, ChevronsUpDown, ChevronUp, ChevronDown,
-  FileText, Upload,
+  FileText, Upload, Download,
   ChevronLeft, ChevronRight, AlertTriangle, Lock, Users,
 } from 'lucide-react'
 
@@ -228,7 +228,7 @@ function Pagination({ page, total, pageSize, onChange }) {
   )
 }
 
-export default function DocumentTable({ documents, onDelete, onUpload, onView }) {
+export default function DocumentTable({ documents, onDelete, onUpload, onView, onDownload }) {
   const { t } = useTranslation()
   const deletionEnabled = typeof onDelete === 'function'
   const viewingEnabled = typeof onView === 'function'
@@ -440,6 +440,17 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView })
                                 title={isAudio ? 'View transcript' : 'View'}
                               >
                                 <FileText className="w-3.5 h-3.5" strokeWidth={1.8} />
+                              </button>
+                            ) : null}
+
+                            {(doc.scope === 'tenant' || doc.scope === 'private') && doc.status === 'READY' && isPdf ? (
+                              <button
+                                type="button"
+                                onClick={() => onDownload?.(doc)}
+                                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-zinc-600 hover:text-zinc-500 hover:bg-zinc-700/10 transition-all"
+                                title="Download"
+                              >
+                                <Download className="w-3.5 h-3.5" strokeWidth={1.8} />
                               </button>
                             ) : null}
 

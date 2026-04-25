@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser
 from app.core.dependencies import get_db
 from app.domain.audit import AuditEvent, audit_log
-from app.infrastructure.blob_storage import download_document
+from app.infrastructure.blob_storage import download_document, generate_sas_url
 from app.infrastructure.blob_storage import upload_document as upload_document_to_blob
 from app.infrastructure.database.context import set_request_tenant_id
 from app.infrastructure.database.models.document_model import DocumentModel, DocumentStatus
@@ -528,4 +528,85 @@ async def view_document(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.get(
+    "/{document_id}/url",
+)
+async def get_document_url(
+    request: Request,
+    document_id: UUID,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_db),
+) -> JSONResponse:
+    """Return a short-lived SAS URL for tenant/private documents."""
+    await set_request_tenant_id(session, current_user.tenant_id)
+
+    result = await session.execute(
+        select(DocumentModel).where(
+            DocumentModel.id == document_id,
+        )
+    )
+    doc = result.scalars().first()
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_not_found", "message": "Document not found"},
+        )
+
+    allowed = False
+    if doc.scope == "private":
+        allowed = doc.user_id == current_user.id
+    elif doc.scope == "tenant":
+        allowed = doc.tenant_id == current_user.tenant_id
+    elif doc.scope == "branch":
+        tenant_branch_id = await session.execute(
+            select(TenantModel.branch_id).where(TenantModel.id == current_user.tenant_id)
+        )
+        tenant_branch_id = tenant_branch_id.scalar_one_or_none()
+        allowed = doc.branch_id == tenant_branch_id
+
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "document_view_forbidden", "message": "Document cannot be viewed"},
+        )
+
+    if doc.scope == "branch":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "branch_document_download_not_allowed",
+                "message": "Branch documents cannot be downloaded from this endpoint",
+            },
+        )
+
+    if doc.status != DocumentStatus.READY.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "document_still_processing", "message": "Document is still processing"},
+        )
+
+    if doc.blob_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_file_not_found", "message": "Document file not found"},
+        )
+
+    sas_url = generate_sas_url(doc.blob_path, expiry_minutes=60)
+    ip, user_agent = _client_info(request)
+    audit_log(
+        AuditEvent(
+            action="document_url_requested",
+            outcome="success",
+            actor_id=current_user.id,
+            tenant_id=current_user.tenant_id,
+            resource_type="document",
+            resource_id=str(document_id),
+            ip=ip,
+            user_agent=user_agent,
+        )
+    )
+
+    
 
