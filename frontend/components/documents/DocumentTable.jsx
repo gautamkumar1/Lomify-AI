@@ -443,7 +443,7 @@ export default function DocumentTable({ documents, onDelete, onUpload, onView, o
                               </button>
                             ) : null}
 
-                            {(doc.scope === 'tenant' || doc.scope === 'private') && doc.status === 'READY' && isPdf ? (
+                            {(doc.scope === 'tenant' || doc.scope === 'private' || doc.scope === 'branch') && doc.status === 'READY' && isPdf ? (
                               <button
                                 type="button"
                                 onClick={() => onDownload?.(doc)}

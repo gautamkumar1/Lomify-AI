@@ -324,7 +324,11 @@ export default function DocumentsPage() {
                       {t('branchLevelDocumentsHint') || 'Uploaded by admins for this branch.'}
                     </p>
                   </div>
-                  <DocumentTable documents={branchDocuments} onView={handleView} />
+                  <DocumentTable
+                    documents={branchDocuments}
+                    onView={handleView}
+                    onDownload={(doc) => setDownloadingDoc(doc)}
+                  />
                 </div>
               )}
 
@@ -362,7 +366,11 @@ export default function DocumentsPage() {
                       {t('branchLevelDocumentsHint') || 'Uploaded by admins for this branch.'}
                     </p>
                   </div>
-                  <DocumentTable documents={branchDocuments} onView={handleView} />
+                  <DocumentTable
+                    documents={branchDocuments}
+                    onView={handleView}
+                    onDownload={(doc) => setDownloadingDoc(doc)}
+                  />
                 </div>
               )}
             </motion.div>

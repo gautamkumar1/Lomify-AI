@@ -572,15 +572,6 @@ async def get_document_url(
             detail={"code": "document_view_forbidden", "message": "Document cannot be viewed"},
         )
 
-    if doc.scope == "branch":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "code": "branch_document_download_not_allowed",
-                "message": "Branch documents cannot be downloaded from this endpoint",
-            },
-        )
-
     if doc.status != DocumentStatus.READY.value:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -607,6 +598,12 @@ async def get_document_url(
             user_agent=user_agent,
         )
     )
-
-    
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={
+            "url": sas_url,
+            "filename": doc.filename,
+            "expires_in": 3600,
+        },
+    )
 

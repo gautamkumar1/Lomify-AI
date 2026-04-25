@@ -40,7 +40,7 @@ export default function PdfViewerModal({ documentId, filename, isOpen, onClose, 
 
     ;(async () => {
       try {
-        if (scope === 'tenant' || scope === 'private') {
+        if (scope === 'tenant' || scope === 'private' || scope === 'branch') {
           const res = await fetch(getDocumentUrlEndpoint(documentId), {
             credentials: 'include',
             headers: authHeaders,
